@@ -315,6 +315,7 @@
       <h1>同轨异城</h1>
       <p id="size-intro"></p>
     </div><div class="intro-controls">
+      <label>题型<select id="puzzle-type"><option value="goal">抵达终点</option><option value="coverage">走遍迷宫</option></select></label>
       <label>立方体每面<select id="board-size"></select></label>
       <label>难度<select id="maze-difficulty"></select></label>
       <button type="button" id="toggle-setup-overview" aria-pressed="false">查看三维总览</button>
@@ -390,7 +391,7 @@
               <button type="button" id="edit-face-crop" aria-pressed="false">调整裁切</button>
               <button type="button" id="start-from-overview" hidden>开始作答</button>
               <div class="legend" aria-label="三维总览图例">
-                <span><i class="chip start"></i>起点</span><span><i class="chip track"></i>已走路线</span><span><i class="chip projection"></i>投影线</span><span><i class="chip goal"></i>终点</span>
+                <span><i class="chip start"></i>起点</span><span><i class="chip track"></i>已走路线</span><span><i class="chip projection"></i>投影线</span><span id="goal-legend"><i class="chip goal"></i>终点</span>
               </div>
             </div>
             <div class="face-crop-tools" id="face-crop-tools" hidden>
@@ -402,6 +403,7 @@
             <div class="stats">
               <div class="stat"><span>X, Y, Z</span><b id="coords"></b></div>
               <div class="stat"><span>步数</span><b id="moves"></b></div>
+              <div class="stat" id="coverage-stat" hidden><span>已走遍</span><b id="coverage-count"></b></div>
             </div>
             <div class="pad" aria-label="按三维总览的镜头方向移动">
               <button type="button" data-move="forward" aria-label="前进，W 或上方向键">前<kbd>W / ↑</kbd></button>
@@ -481,6 +483,7 @@ const difficulties = {
   hard: { label: "困难", seed: 93770168 },
 };
 let difficulty = "normal";
+let puzzleType = "goal";
 let boardSize = baseBoardSize;
 let cardSize = boardSize * 2;
 let cropLimit = cardSize - boardSize;
@@ -546,6 +549,7 @@ let mode = "setup";
 let level;
 let selected;
 let trail;
+let visits;
 let impact;
 let completed;
 let answerPlayback = null;
@@ -638,16 +642,29 @@ function reachedGoal(position) {
   return position.x === maxCoordinate && position.y === maxCoordinate && position.z === maxCoordinate;
 }
 
+function edgeKey(a, b, size) {
+  const first = a[0] * size + a[1], second = b[0] * size + b[1];
+  return Math.min(first, second) * size ** 2 + Math.max(first, second);
+}
+
+function moveCollision(face, from, to) {
+  const projected = project(to, face);
+  if (puzzleType === "goal") return face.cells.has(locationKey(projected.v, projected.h)) ? projected : null;
+  const previous = project(from, face);
+  return face.cells.has(edgeKey([previous.v, previous.h], [projected.v, projected.h], boardSize)) ? projected : null;
+}
+
 function planMove(move) {
   const movement = direction[move];
   const { axis } = movement;
-  const target = moveTarget(trail.at(-1), movement);
+  const from = trail.at(-1);
+  const target = moveTarget(from, movement);
   const outside = target[axis] < 0 || target[axis] > maxCoordinate;
   const blockers = new Map();
   if (!outside) {
     level.faces.forEach((face, index) => {
-      const { v, h } = project(target, face);
-      if (face.cells.has(locationKey(v, h))) blockers.set(index, { v, h });
+      const hit = moveCollision(face, from, target);
+      if (hit) blockers.set(index, hit);
     });
   }
   return { axis, target, outside, blockers };
@@ -659,9 +676,33 @@ function stopPlayback() {
 function resetRun() {
   stopPlayback();
   trail = [{ x: 0, y: 0, z: 0 }];
+  visits = new Map([[point(trail[0]), 1]]);
   impact = null;
   completed = false;
-  status("从 (0, 0, 0) 出发，前往 " + point(goalPosition()) + "。");
+  status(puzzleType === "coverage" ? "从 (0, 0, 0) 出发，走遍 " + boardSize ** 3 + " 格。可以重复经过同一格。"
+    : "从 (0, 0, 0) 出发，前往 " + point(goalPosition()) + "。");
+}
+
+// A wall runs along the shared boundary of two adjacent cells.
+function edgeLine([v, h, nextV, nextH]) {
+  if (v === nextV) {
+    const col = (h + nextH) / 2;
+    return [[v - .5, col], [v + .5, col]];
+  }
+  const row = (v + nextV) / 2;
+  return [[row, h - .5], [row, h + .5]];
+}
+
+function strokeMazeEdges(context, lines, toScreen, color, width) {
+  context.beginPath();
+  for (const [a, b] of lines) {
+    const start = toScreen(a), end = toScreen(b);
+    context.moveTo(start.x, start.y);
+    context.lineTo(end.x, end.y);
+  }
+  context.strokeStyle = color;
+  context.lineWidth = width;
+  context.stroke();
 }
 
 function drawMazeSurface(canvas, width, walls, wallColor, { columns = false, rows = false, size = boardSize } = {}) {
@@ -684,7 +725,10 @@ function drawMazeSurface(canvas, width, walls, wallColor, { columns = false, row
       context.fillRect(x + 0.6, y + 0.6, cell - 1.2, cell - 1.2);
     }
   }
-  for (const [v, h] of walls) {
+  if (puzzleType === "coverage") {
+    strokeMazeEdges(context, walls.map(edgeLine), ([v, h]) => ({ x: horizontalCenter(h), y: verticalCenter(v) }),
+      "#c0e5d8", Math.max(1, cell * .13));
+  } else for (const [v, h] of walls) {
     const span = cell * 0.89;
     const x = horizontalCenter(h) - span / 2;
     const y = verticalCenter(v) - span / 2;
@@ -708,14 +752,16 @@ function drawMap(canvas, faceIndex) {
   context.strokeStyle = "#94adac";
   context.lineWidth = Math.max(1, cell * 0.023);
   context.strokeRect(startX - cell * 0.28, startY - cell * 0.28, cell * 0.56, cell * 0.56);
-  context.save();
-  context.translate(horizontalCenter(maxCoordinate), verticalCenter(maxCoordinate));
-  context.rotate(Math.PI / 4);
-  context.fillStyle = "#efb45e";
-  context.fillRect(-cell * 0.20, -cell * 0.20, cell * 0.4, cell * 0.4);
-  context.strokeStyle = "#ffe0a4";
-  context.strokeRect(-cell * 0.29, -cell * 0.29, cell * 0.58, cell * 0.58);
-  context.restore();
+  if (puzzleType === "goal") {
+    context.save();
+    context.translate(horizontalCenter(maxCoordinate), verticalCenter(maxCoordinate));
+    context.rotate(Math.PI / 4);
+    context.fillStyle = "#efb45e";
+    context.fillRect(-cell * 0.20, -cell * 0.20, cell * 0.4, cell * 0.4);
+    context.strokeStyle = "#ffe0a4";
+    context.strokeRect(-cell * 0.29, -cell * 0.29, cell * 0.58, cell * 0.58);
+    context.restore();
+  }
 
   if (trail.length > 1) {
     context.beginPath();
@@ -853,6 +899,13 @@ function drawOverview() {
   };
   drawRemainder(context, sheets, projectPoint);
   if (activeFace) drawActiveCrop(context, projectPoint, activeFace, selected);
+  else if (puzzleType === "coverage") {
+    const offset = cubeLayer * cubeSides.length;
+    cubeSides.forEach((side, index) => {
+      strokeMazeEdges(context, level.faces[offset + index].walls.map(edgeLine),
+        ([v, h]) => projectPoint(faceSurfacePoint(side, v, h)), "#9acbc68f", 1.35);
+    });
+  }
 
   const floor = [origin, { ...origin, y: high }, { ...origin, y: high, z: high }, { ...origin, z: high }]
     .map(projectPoint);
@@ -926,13 +979,15 @@ function drawOverview() {
   context.strokeStyle = "#d0e5de";
   context.lineWidth = 1.2;
   context.stroke();
-  const goal = projectPoint(goalPosition());
-  context.save();
-  context.translate(goal.x, goal.y);
-  context.rotate(Math.PI / 4);
-  context.fillStyle = "#efb45e";
-  context.fillRect(-3.5, -3.5, 7, 7);
-  context.restore();
+  if (puzzleType === "goal") {
+    const goal = projectPoint(goalPosition());
+    context.save();
+    context.translate(goal.x, goal.y);
+    context.rotate(Math.PI / 4);
+    context.fillStyle = "#efb45e";
+    context.fillRect(-3.5, -3.5, 7, 7);
+    context.restore();
+  }
   drawFaceProjections(context, projectPoint, current, width, height);
   drawMovePreview(context, projectPoint, current);
   const scale = Math.min(0.72, Math.max(0.39, current.scale * 0.5));
@@ -962,6 +1017,7 @@ function drawRemainder(context, sheets, projectPoint) {
       context.strokeStyle = wall ? "#bad1cc62" : "#90bfca37";
       context.stroke();
     }
+    if (remainder.lines.length) strokeMazeEdges(context, remainder.lines, projectPoint, "#b4cccc82", 1.25);
   }
 }
 
@@ -983,7 +1039,7 @@ function drawActiveCrop(context, projectPoint, face, index) {
   for (let i = 0; i < boardSize; i++) {
     for (let j = 0; j < boardSize; j++) {
       outline(rectangle(i - .5, j - .5, i + .5, j + .5));
-      if (face.cells.has(locationKey(i, j))) {
+      if (puzzleType === "goal" && face.cells.has(locationKey(i, j))) {
         context.fillStyle = "#a8bdbe9e";
         context.fill();
       }
@@ -991,6 +1047,9 @@ function drawActiveCrop(context, projectPoint, face, index) {
       context.lineWidth = .8;
       context.stroke();
     }
+  }
+  if (puzzleType === "coverage") {
+    strokeMazeEdges(context, face.walls.map(edgeLine), ([v, h]) => projectPoint(faceSurfacePoint(side, v, h)), "#beead9", 2);
   }
   outline(cropOutline);
   context.strokeStyle = "#a9f3ca";
@@ -1122,6 +1181,9 @@ function refresh() {
   });
   byId("coords").textContent = point(current);
   byId("moves").textContent = trail.length - 1;
+  byId("coverage-stat").hidden = puzzleType !== "coverage";
+  byId("coverage-count").textContent = visits.size + " / " + boardSize ** 3;
+  byId("goal-legend").hidden = puzzleType === "coverage";
   const position = "人物 " + point(current);
   overviewCanvas.setAttribute("aria-label", position + "，三维轨迹 " + (trail.length - 1) + " 步，虚线连接六个面的投影点");
   drawOverview();
@@ -1137,6 +1199,7 @@ function refresh() {
 }
 
 function makeMazeCards() {
+  if (puzzleType === "coverage") return makeCorridorCards();
   const cells = Array.from({ length: baseBoardSize ** 2 }, (_, index) => [Math.floor(index / baseBoardSize), index % baseBoardSize]);
   const patterns = difficulty === "hard" ? scatteredMazePatterns(cells) : clusteredMazePatterns(cells);
   let seed = difficulties[difficulty].seed;
@@ -1162,6 +1225,92 @@ function makeMazeCards() {
         const bottom = cardSize - row - boardSize;
         return pattern.map(([v, h]) => [bottom + (flipRows ? edge - v : v), col + (flipColumns ? edge - h : h)]);
       });
+    });
+    return { id: index + 1, sides, example };
+  });
+}
+
+function corridorTour() {
+  // Reverse the floor sweep on alternate floors so every transition is one move.
+  const floor = [];
+  for (let x = 0; x < boardSize; x++) {
+    for (let i = 0; i < boardSize; i++) floor.push({ x, y: x % 2 ? maxCoordinate - i : i });
+  }
+  const reversed = floor.slice().reverse();
+  return Array.from({ length: boardSize }, (_, z) => (z % 2 ? reversed : floor).map((cell) => ({ ...cell, z }))).flat();
+}
+
+function orientCell(index, [v, h]) {
+  const { rows, columns } = faceMirroring(index);
+  return [rows ? maxCoordinate - v : v, columns ? maxCoordinate - h : h];
+}
+
+function makeCorridorCards() {
+  const tour = corridorTour();
+  const protectedEdges = Object.fromEntries(Object.entries(mapAxes).map(([plane, [v, h]]) => {
+    const edges = new Map();
+    for (let i = 1; i < tour.length; i++) {
+      const from = [tour[i - 1][v], tour[i - 1][h]], to = [tour[i][v], tour[i][h]];
+      if (from[0] === to[0] && from[1] === to[1]) continue;
+      edges.set(edgeKey(from, to, boardSize), [from, to]);
+    }
+    return [plane, [...edges.values()]];
+  }));
+  const allEdges = [];
+  for (let v = 0; v < cardSize; v++) {
+    for (let h = 0; h < cardSize; h++) {
+      if (v + 1 < cardSize) allEdges.push([v, h, v + 1, h]);
+      if (h + 1 < cardSize) allEdges.push([v, h, v, h + 1]);
+    }
+  }
+  const openingRate = { easy: .34, normal: .18, hard: .05 }[difficulty];
+  let seed = difficulties[difficulty].seed;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  return Array.from({ length: 50 }, (_, index) => {
+    const example = quadrantCrop((index * 3 + 1) % 4);
+    const slot = index % cubeSides.length;
+    const sides = [0, 1].map((inside) => {
+      const { row, col } = cropOnSide(example, inside);
+      const bottom = cardSize - row - boardSize;
+      const parent = Array.from({ length: cardSize ** 2 }, (_, cell) => cell);
+      function root(cell) {
+        while (parent[cell] !== cell) {
+          parent[cell] = parent[parent[cell]];
+          cell = parent[cell];
+        }
+        return cell;
+      }
+      function link(a, b) {
+        const first = root(a[0] * cardSize + a[1]), second = root(b[0] * cardSize + b[1]);
+        if (first === second) return false;
+        parent[first] = second;
+        return true;
+      }
+      const open = new Set();
+      for (const pair of protectedEdges[cubeSides[slot].plane]) {
+        const [a, b] = pair.map((cell) => {
+          const [v, h] = orientCell(slot + inside * cubeSides.length, cell);
+          return [bottom + v, col + h];
+        });
+        open.add(edgeKey(a, b, cardSize));
+        link(a, b);
+      }
+      // Join the remaining cells in random order, then open extra passages by difficulty.
+      const candidates = allEdges.slice();
+      for (let i = candidates.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+      }
+      const walls = [];
+      for (const edge of candidates) {
+        const a = edge.slice(0, 2), b = edge.slice(2);
+        if (open.has(edgeKey(a, b, cardSize)) || link(a, b) || random() < openingRate) continue;
+        walls.push(edge);
+      }
+      return walls;
     });
     return { id: index + 1, sides, example };
   });
@@ -1249,8 +1398,13 @@ function cropOnSide({ row, col }, side) {
 function cutWalls(walls, placement, side) {
   const { row, col } = cropOnSide(placement, side);
   const bottom = cardSize - row - boardSize;
+  const inside = (v, h) => v >= bottom && v < bottom + boardSize && h >= col && h < col + boardSize;
+  if (puzzleType === "coverage") {
+    return walls.filter(([v, h, endV, endH]) => inside(v, h) && inside(endV, endH))
+      .map(([v, h, endV, endH]) => [v - bottom, h - col, endV - bottom, endH - col]);
+  }
   return walls
-    .filter(([v, h]) => v >= bottom && v < bottom + boardSize && h >= col && h < col + boardSize)
+    .filter(([v, h]) => inside(v, h))
     .map(([v, h]) => [v - bottom, h - col]);
 }
 
@@ -1402,7 +1556,8 @@ function refreshSetupControls() {
   const face = sizeLabel(boardSize);
   const original = sizeLabel(cardSize);
   const label = difficulties[difficulty].label;
-  byId("size-intro").textContent = "从 " + original + " 双面图裁出 " + face + "，贴齐立方体后挑战内外十二面。";
+  byId("size-intro").textContent = "从 " + original + " 双面图裁出 " + face + "，贴齐立方体后"
+    + (puzzleType === "coverage" ? "走遍内部每一格。" : "挑战内外十二面。");
   byId("size-example-title").textContent = label + "例题 · 从 " + original + " 图裁出 " + face;
   byId("size-example-placement").textContent = "裁出的两张 " + face + " 图贴到前外和前内";
   byId("size-library-title").textContent = label + " · " + original + " 双面迷宫图";
@@ -1458,6 +1613,19 @@ function changeDifficulty(nextDifficulty) {
   refreshSetupControls();
   refreshPlacement("已切换到" + difficulties[difficulty].label + "。请重新选图、贴面，或载入本档例题。");
 }
+
+byId("puzzle-type").addEventListener("change", (event) => {
+  const next = event.target.value;
+  if (next === puzzleType || !["goal", "coverage"].includes(next)) return;
+  openOnsiteSetup();
+  puzzleType = next;
+  mazeCards = makeMazeCards();
+  placements.fill(null);
+  focusedSlot = 0;
+  byId("card-library").scrollTop = 0;
+  refreshSetupControls();
+  refreshPlacement(next === "coverage" ? "已切换到走遍迷宫。格线上的墙会拦住跨格移动。" : "已切换到抵达终点。请选择碎片图。");
+});
 
 function refreshPlacement(message = "", tone = "") {
   const filled = placements.filter(Boolean).length;
@@ -1574,9 +1742,9 @@ function createOnsiteFace(index, placement) {
   const name = side.name + (inside ? "内" : "外");
   if (!placement) return { name, plane: side.plane, walls: [] };
   const card = mazeCards[placement.id - 1];
-  const { rows, columns } = faceMirroring(index);
-  const orient = ([v, h]) => [rows ? maxCoordinate - v : v, columns ? maxCoordinate - h : h];
-  const walls = cutWalls(card.sides[inside], placement, inside).map(orient);
+  const orient = (cell) => orientCell(index, cell);
+  const walls = cutWalls(card.sides[inside], placement, inside).map((wall) =>
+    puzzleType === "coverage" ? [...orient(wall.slice(0, 2)), ...orient(wall.slice(2))] : orient(wall));
   const remainder = buildRemainder(side, card.sides[inside], cropOnSide(placement, inside), orient);
   return { name, plane: side.plane, cardId: card.id, walls, remainder };
 }
@@ -1593,7 +1761,7 @@ function buildRemainder(side, walls, crop, orient) {
     return faceSurfacePoint(side, row, col);
   };
   const rectangle = (v, h, highV, highH) => [at(v, h), at(v, highH), at(highV, highH), at(highV, h)];
-  const blocked = new Set(walls.map(([v, h]) => v * cardSize + h));
+  const blocked = new Set(puzzleType === "coverage" ? [] : walls.map(([v, h]) => v * cardSize + h));
   const tiles = [];
   for (let v = 0; v < cardSize; v++) {
     for (let h = 0; h < cardSize; h++) {
@@ -1604,12 +1772,17 @@ function buildRemainder(side, walls, crop, orient) {
       });
     }
   }
-  return { tiles, corners: rectangle(-.5, -.5, cardSize - .5, cardSize - .5) };
+  const inCrop = (v, h) => v >= bottom && v < bottom + boardSize && h >= crop.col && h < crop.col + boardSize;
+  const lines = puzzleType === "coverage" ? walls
+    .filter(([v, h, endV, endH]) => !inCrop(v, h) || !inCrop(endV, endH))
+    .map((wall) => edgeLine(wall).map(([v, h]) => at(v, h))) : [];
+  return { tiles, lines, corners: rectangle(-.5, -.5, cardSize - .5, cardSize - .5) };
 }
 
 function setWallCells(faces) {
   faces.forEach((face) => {
-    face.cells = new Set(face.walls.map(([v, h]) => locationKey(v, h)));
+    face.cells = new Set(face.walls.map(([v, h, endV, endH]) => puzzleType === "coverage"
+      ? edgeKey([v, h], [endV, endH], boardSize) : locationKey(v, h)));
   });
 }
 
@@ -1629,6 +1802,40 @@ function solveMaze(faces) {
       visited.add(id);
       queue.push({ position: next, route: route + key });
     }
+  }
+  return null;
+}
+
+function solveCoverage(faces) {
+  const moves = Object.entries(direction);
+  const tour = corridorTour();
+  const blocked = (from, to) => faces.some((face) => moveCollision(face, from, to));
+  if (tour.every((position, i) => i === 0 || !blocked(tour[i - 1], position))) {
+    return tour.slice(1).map((to, i) => moves.find(([, { axis, delta }]) => to[axis] - tour[i][axis] === delta)[0]).join("");
+  }
+  // A depth-first walk revisits passages only when it has to backtrack.
+  const reverse = { U: "D", D: "U", R: "L", L: "R", F: "B", B: "F" };
+  const start = tour[0];
+  const seen = new Set([point(start)]);
+  const stack = [{ position: start, nextMove: 0, back: "" }];
+  const route = [];
+  while (stack.length) {
+    const current = stack.at(-1);
+    if (current.nextMove === moves.length) {
+      if (current.back) route.push(current.back);
+      stack.pop();
+      continue;
+    }
+    const [key, movement] = moves[current.nextMove++];
+    const next = moveTarget(current.position, movement);
+    const coord = next[movement.axis];
+    if (coord < 0 || coord > maxCoordinate) continue;
+    const id = point(next);
+    if (seen.has(id) || blocked(current.position, next)) continue;
+    seen.add(id);
+    route.push(key);
+    if (seen.size === tour.length) return route.join("");
+    stack.push({ position: next, nextMove: 0, back: reverse[key] });
   }
   return null;
 }
@@ -1654,8 +1861,9 @@ function startOnsite() {
   editingFaceCrop = false;
   mode = "onsite";
   startLevel({
-    title: difficulties[difficulty].label + " · 现场配图挑战",
-    brief: "六块双面 " + sizeLabel(boardSize) + " 迷宫已贴齐。按本次裁切与布置从起点走到终点。",
+    title: difficulties[difficulty].label + (puzzleType === "coverage" ? " · 走遍迷宫" : " · 现场配图挑战"),
+    brief: "六块双面 " + sizeLabel(boardSize) + " 迷宫已贴齐。" + (puzzleType === "coverage"
+      ? "经过全部 " + boardSize ** 3 + " 格即可完成。" : "按本次裁切与布置从起点走到终点。"),
     faces,
     route: null,
   });
@@ -1956,7 +2164,9 @@ function finishFaceCrop(commit) {
     placements[drag.slot] = drag.candidate;
     level.route = null;
     updateAnswer();
-    const restart = mode === "onsite" && trail.some((position) => facesAtWall(level.faces, position).length);
+    const restart = mode === "onsite" && trail.some((position, i) => puzzleType === "coverage"
+      ? i > 0 && level.faces.some((face) => moveCollision(face, trail[i - 1], position))
+      : facesAtWall(level.faces, position).length);
     if (restart) resetRun();
     else impact = null;
     status("已更新裁切。" + (restart ? "原轨迹碰到了新墙格，人物已回到起点。" : ""), "good");
@@ -2121,24 +2331,28 @@ function startLevel(config) {
 
 function updateAnswer() {
   if (level.route === null) {
-    byId("answer-text").textContent = "点击「解答」可计算当前贴法的最短路线。";
+    byId("answer-text").textContent = puzzleType === "coverage" ? "点击「解答」检查当前贴法能否走遍每一格。"
+      : "点击「解答」可计算当前贴法的最短路线。";
     byId("route").replaceChildren();
     return;
   }
-  byId("answer-text").textContent = level.route.length + " 步最短路线。手动跟走时，先点三维总览的「视角复位」。";
+  const shortest = puzzleType === "goal" || level.route.length === boardSize ** 3 - 1;
+  byId("answer-text").textContent = level.route.length + (shortest ? " 步最短路线。" : " 步覆盖路线。")
+    + "手动跟走时，先点三维总览的「视角复位」。";
   byId("route").replaceChildren(...groupRoute(level.route).map((group) => node("span", "", group)));
 }
 
 function markCompleted(verified, moved) {
   completed = true;
+  const result = puzzleType === "coverage" ? "已走遍 " + visits.size + " 格。" : "人物抵达 " + point(goalPosition()) + "。";
   if (verified) {
     clearTimeout(timer);
     answerPlayback = "paused";
-    status("答案验证通过 · " + moved + " 步，" + level.faces.length + " 面全程无碰撞。", "good");
+    status("答案验证通过 · " + moved + " 步，" + result, "good");
     return;
   }
   stopPlayback();
-  status("通关 · " + moved + " 步，人物抵达 " + point(goalPosition()) + "。", "good");
+  status("通关 · " + moved + " 步，" + result, "good");
 }
 
 function step(move, demonstration = false) {
@@ -2160,10 +2374,12 @@ function step(move, demonstration = false) {
     return false;
   }
   const moved = trail.length;
-  const arrived = reachedGoal(target);
+  const key = point(target);
+  const arrived = puzzleType === "coverage" ? visits.size + Number(!visits.has(key)) === boardSize ** 3 : reachedGoal(target);
   if (demonstration && arrived && moved !== level.route.length) return false;
   impact = null;
   trail.push(target);
+  visits.set(key, (visits.get(key) ?? 0) + 1);
   if (arrived) {
     markCompleted(demonstration, moved);
   } else if (demonstration) {
@@ -2200,7 +2416,7 @@ function advanceAnswer() {
   } else if (!completed) {
     if (trail.length - 1 === level.route.length) {
       stopPlayback();
-      status("答案验证失败。路线未抵达终点。", "error");
+      status(puzzleType === "coverage" ? "答案验证失败。还有格子未到达。" : "答案验证失败。路线未抵达终点。", "error");
       refresh();
     } else if (answerPlayback === "playing") {
       scheduleAnswerStep();
@@ -2209,11 +2425,13 @@ function advanceAnswer() {
 }
 
 function replay() {
-  const problem = endpointProblem(level.faces);
-  level.route = problem ? null : solveMaze(level.faces);
+  const coverage = puzzleType === "coverage";
+  const problem = coverage ? "" : endpointProblem(level.faces);
+  level.route = coverage ? solveCoverage(level.faces) : problem ? null : solveMaze(level.faces);
   updateAnswer();
   if (level.route === null) {
-    status(problem || "当前贴法无解，可以继续调整裁切。", "error");
+    status(problem || (coverage ? "当前贴法有格子无法到达，可以继续调整裁切。"
+      : "当前贴法无解，可以继续调整裁切。"), "error");
     refresh();
     return;
   }
@@ -2227,7 +2445,9 @@ function replay() {
 
 function rewindStep() {
   if (trail.length <= 1 || faceCropDrag || answerPlayback === "playing") return;
-  trail.pop();
+  const key = point(trail.pop());
+  if (visits.get(key) === 1) visits.delete(key);
+  else visits.set(key, visits.get(key) - 1);
   completed = false;
   impact = null;
   if (answerPlayback === "paused") answerProgress();
