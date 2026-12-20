@@ -61,6 +61,7 @@
       gap: 16px; align-items: start; justify-content: center;
     }
     .board-region { min-width: 0; }
+    #game-layout[data-preview="true"] .play { grid-template-columns: minmax(0, var(--board-limit)); }
     .legend { display: flex; flex-wrap: wrap; gap: 7px 15px; padding-top: 10px; font-size: 12px; color: var(--muted); }
     .legend span { display: inline-flex; align-items: center; gap: 6px; }
     .chip { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
@@ -316,6 +317,7 @@
     </div><div class="intro-controls">
       <label>立方体每面<select id="board-size"></select></label>
       <label>难度<select id="maze-difficulty"></select></label>
+      <button type="button" id="toggle-setup-overview" aria-pressed="false">查看三维总览</button>
       <button type="button" id="auto-demo">自动演示</button>
     </div></div>
     <section class="onsite-layout" id="onsite-setup" aria-label="现场配图" hidden>
@@ -386,6 +388,7 @@
               <button type="button" id="overview-reset" aria-label="三维总览视角复位">视角复位</button>
               <button type="button" id="show-remainder" aria-pressed="true">显示未选区域</button>
               <button type="button" id="edit-face-crop" aria-pressed="false">调整裁切</button>
+              <button type="button" id="start-from-overview" hidden>开始作答</button>
               <div class="legend" aria-label="三维总览图例">
                 <span><i class="chip start"></i>起点</span><span><i class="chip track"></i>已走路线</span><span><i class="chip projection"></i>投影线</span><span><i class="chip goal"></i>终点</span>
               </div>
@@ -395,7 +398,7 @@
               <span id="live-crop-position"></span>
             </div>
           </div>
-          <div class="controls">
+          <div class="controls" id="play-controls">
             <div class="stats">
               <div class="stat"><span>X, Y, Z</span><b id="coords"></b></div>
               <div class="stat"><span>步数</span><b id="moves"></b></div>
@@ -643,8 +646,8 @@ function planMove(move) {
   const blockers = new Map();
   if (!outside) {
     level.faces.forEach((face, index) => {
-      const hit = blockedProjection(face, target, axis);
-      if (hit) blockers.set(index, hit);
+      const { v, h } = project(target, face);
+      if (face.cells.has(locationKey(v, h))) blockers.set(index, { v, h });
     });
   }
   return { axis, target, outside, blockers };
@@ -829,7 +832,7 @@ function drawOverview() {
   const perspectiveRatio = parseFloat(mazeStyle.perspective) / mazeEdge;
   const activeFace = editingFaceCrop ? level.faces[selected] : null;
   const sheets = activeFace ? [activeFace]
-    : showRemainder ? level.faces.slice(cubeLayer * cubeSides.length, (cubeLayer + 1) * cubeSides.length) : [];
+    : showRemainder ? level.faces.slice(cubeLayer * cubeSides.length, (cubeLayer + 1) * cubeSides.length).filter((face) => face.remainder) : [];
   if (sheets.length) {
     const atDefaultZoom = overviewProjector(width, height, edge, edge * perspectiveRatio, 1);
     const corners = sheets.flatMap(({ remainder }) => remainder.corners.map(atDefaultZoom));
@@ -1064,7 +1067,8 @@ function drawMovePreview(context, projectPoint, current) {
   const action = hoveredAction ?? focusedAction;
   if (!action || answerPlayback || completed) {
     hint.dataset.tone = "";
-    hint.textContent = "拖拽旋转、滚轮缩放。悬停方向按钮可预览下一格。";
+    hint.textContent = mode === "overview" ? "拖拽旋转、滚轮缩放。选中已贴的面后可调整裁切。"
+      : "拖拽旋转、滚轮缩放。悬停方向按钮可预览下一格。";
     return;
   }
   const { target, outside, blockers } = planMove(cameraMove(action));
@@ -1526,7 +1530,36 @@ function openOnsiteSetup() {
 function updateMode() {
   byId("onsite-setup").hidden = mode !== "setup";
   byId("game-layout").hidden = mode === "setup";
+  byId("game-layout").dataset.preview = String(mode === "overview");
   byId("edit-placement").hidden = mode !== "onsite";
+  byId("play-controls").hidden = mode === "overview";
+  byId("answer").hidden = mode === "overview";
+  byId("start-from-overview").hidden = mode !== "overview";
+  byId("start-from-overview").disabled = placements.some((placement) => !placement);
+  const toggle = byId("toggle-setup-overview");
+  toggle.hidden = mode === "onsite";
+  toggle.setAttribute("aria-pressed", String(mode === "overview"));
+  toggle.textContent = mode === "overview" ? "返回拼图" : "查看三维总览";
+}
+
+function toggleSetupOverview() {
+  if (mode === "overview") {
+    if (faceCropDrag) finishFaceCrop(false);
+    editingFaceCrop = false;
+    mode = "setup";
+    updateMode();
+    refreshPlacement();
+    return;
+  }
+  if (mode !== "setup") return;
+  stopSetupDemo();
+  mode = "overview";
+  startLevel({
+    title: "拼图预览",
+    brief: "已贴 " + placements.filter(Boolean).length + " / 6 面。可随时返回拼图。",
+    faces: createOnsiteFaces(),
+    route: null,
+  });
 }
 
 function createOnsiteFaces() {
@@ -1538,12 +1571,14 @@ function createOnsiteFaces() {
 function createOnsiteFace(index, placement) {
   const side = cubeSides[index % cubeSides.length];
   const inside = Number(index >= cubeSides.length);
+  const name = side.name + (inside ? "内" : "外");
+  if (!placement) return { name, plane: side.plane, walls: [] };
   const card = mazeCards[placement.id - 1];
   const { rows, columns } = faceMirroring(index);
   const orient = ([v, h]) => [rows ? maxCoordinate - v : v, columns ? maxCoordinate - h : h];
   const walls = cutWalls(card.sides[inside], placement, inside).map(orient);
   const remainder = buildRemainder(side, card.sides[inside], cropOnSide(placement, inside), orient);
-  return { name: side.name + (inside ? "内" : "外"), plane: side.plane, cardId: card.id, walls, remainder };
+  return { name, plane: side.plane, cardId: card.id, walls, remainder };
 }
 
 function faceSurfacePoint(side, row, col) {
@@ -1616,23 +1651,13 @@ function endpointProblem(faces) {
 function startOnsite() {
   if (placements.some((id) => id === null)) return;
   const faces = createOnsiteFaces();
-  setWallCells(faces);
-  const problem = endpointProblem(faces);
-  if (problem) {
-    refreshPlacement(problem + "请调整对应面的裁切位置。", "error");
-    return;
-  }
-  const route = solveMaze(faces);
-  if (route === null) {
-    refreshPlacement("这套贴法无法到达终点。换一张图或调整面位后再试。", "error");
-    return;
-  }
+  editingFaceCrop = false;
   mode = "onsite";
   startLevel({
     title: difficulties[difficulty].label + " · 现场配图挑战",
     brief: "六块双面 " + sizeLabel(boardSize) + " 迷宫已贴齐。按本次裁切与布置从起点走到终点。",
     faces,
-    route,
+    route: null,
   });
   return true;
 }
@@ -1711,6 +1736,8 @@ function selectFace(index, aim = false) {
   if (faceCropDrag) finishFaceCrop(false);
   const layer = Math.floor(index / cubeSides.length);
   selected = index;
+  if (mode === "overview") focusedSlot = selected % cubeSides.length;
+  if (!placements[selected % cubeSides.length]) editingFaceCrop = false;
   if (layer !== cubeLayer) {
     cubeLayer = layer;
     buildCube();
@@ -1864,15 +1891,15 @@ function bindNet() {
 }
 
 function updateFaceCropControls() {
-  byId("face-crop-tools").hidden = !editingFaceCrop;
+  byId("face-crop-tools").hidden = !editingFaceCrop && mode !== "overview";
+  const placement = faceCropDrag?.candidate ?? placements[selected % cubeSides.length];
+  byId("edit-face-crop").disabled = !placement;
   byId("edit-face-crop").setAttribute("aria-pressed", String(editingFaceCrop));
   byId("edit-face-crop").textContent = editingFaceCrop ? "完成调整" : "调整裁切";
   overviewStage.dataset.crop = String(editingFaceCrop);
-  if (!editingFaceCrop) return;
   byId("crop-face").value = String(selected);
-  const placement = faceCropDrag?.candidate ?? placements[selected % cubeSides.length];
-  byId("live-crop-position").textContent =
-    cardLabel(placement.id) + " · " + cropLabel(placement, Number(selected >= cubeSides.length));
+  byId("live-crop-position").textContent = placement ?
+    cardLabel(placement.id) + " · " + cropLabel(placement, Number(selected >= cubeSides.length)) : "此面尚未贴图";
 }
 
 function faceScreenToGrid(index, projectPoint, bounds) {
@@ -1926,20 +1953,13 @@ function finishFaceCrop(commit) {
   if (!commit || !changed) {
     level.faces = drag.faces;
   } else {
-    const problem = endpointProblem(level.faces);
-    const route = problem ? null : solveMaze(level.faces);
-    if (route === null) {
-      level.faces = drag.faces;
-      status((problem || "这次裁切无法到达终点。") + "已恢复原裁切。", "error");
-    } else {
-      placements[drag.slot] = drag.candidate;
-      level.route = route;
-      updateAnswer();
-      const restart = trail.some((position) => facesAtWall(level.faces, position).length);
-      if (restart) resetRun();
-      else impact = null;
-      status("已更新裁切和解答。" + (restart ? "原轨迹碰到了新墙格，人物已回到起点。" : ""), "good");
-    }
+    placements[drag.slot] = drag.candidate;
+    level.route = null;
+    updateAnswer();
+    const restart = mode === "onsite" && trail.some((position) => facesAtWall(level.faces, position).length);
+    if (restart) resetRun();
+    else impact = null;
+    status("已更新裁切。" + (restart ? "原轨迹碰到了新墙格，人物已回到起点。" : ""), "good");
   }
   updateFaceCropControls();
   refresh();
@@ -1957,6 +1977,7 @@ function bindFaceCrop() {
   }
   selector.addEventListener("change", () => selectFace(Number(selector.value), true));
   byId("edit-face-crop").addEventListener("click", () => {
+    if (!placements[selected % cubeSides.length]) return;
     if (faceCropDrag) finishFaceCrop(false);
     editingFaceCrop = !editingFaceCrop;
     if (editingFaceCrop) {
@@ -2078,7 +2099,8 @@ function groupRoute(route) {
 
 function startLevel(config) {
   level = config;
-  selected = 0;
+  setWallCells(level.faces);
+  selected = mode === "overview" ? (placements[focusedSlot] ? focusedSlot : Math.max(0, placements.findIndex(Boolean))) : 0;
   cubeLayer = 0;
   hoveredAction = null;
   focusedAction = null;
@@ -2091,11 +2113,18 @@ function startLevel(config) {
   updateAnswer();
   buildCube();
   buildNet();
-  resetCamera();
+  updateFaceCropControls();
+  if (mode === "overview") paintCamera();
+  else resetCamera();
   refresh();
 }
 
 function updateAnswer() {
+  if (level.route === null) {
+    byId("answer-text").textContent = "点击「解答」可计算当前贴法的最短路线。";
+    byId("route").replaceChildren();
+    return;
+  }
   byId("answer-text").textContent = level.route.length + " 步最短路线。手动跟走时，先点三维总览的「视角复位」。";
   byId("route").replaceChildren(...groupRoute(level.route).map((group) => node("span", "", group)));
 }
@@ -2113,7 +2142,7 @@ function markCompleted(verified, moved) {
 }
 
 function step(move, demonstration = false) {
-  if (mode === "setup" || faceCropDrag || completed || (answerPlayback && !demonstration)) return false;
+  if (mode !== "onsite" || faceCropDrag || completed || (answerPlayback && !demonstration)) return false;
   if (!direction[move]) return false;
   const { axis, target, outside, blockers } = planMove(move);
   if (outside) {
@@ -2180,6 +2209,14 @@ function advanceAnswer() {
 }
 
 function replay() {
+  const problem = endpointProblem(level.faces);
+  level.route = problem ? null : solveMaze(level.faces);
+  updateAnswer();
+  if (level.route === null) {
+    status(problem || "当前贴法无解，可以继续调整裁切。", "error");
+    refresh();
+    return;
+  }
   resetRun();
   answerPlayback = "playing";
   byId("answer").open = true;
@@ -2219,7 +2256,7 @@ padButtons.forEach((button) => {
   });
 });
 window.addEventListener("keydown", (event) => {
-  if (mode === "setup" || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (mode !== "onsite" || event.altKey || event.ctrlKey || event.metaKey || event.target.matches?.("select, input, textarea")) return;
   const action = keyActions[event.key.toLowerCase()];
   if (action) {
     event.preventDefault();
@@ -2233,6 +2270,11 @@ byId("reset").addEventListener("click", () => {
   refresh();
 });
 byId("edit-placement").addEventListener("click", openOnsiteSetup);
+byId("toggle-setup-overview").addEventListener("click", toggleSetupOverview);
+byId("start-from-overview").addEventListener("click", () => {
+  if (faceCropDrag) finishFaceCrop(false);
+  startOnsite();
+});
 byId("remove-card").addEventListener("click", () => {
   stopSetupDemo();
   placements[focusedSlot] = null;
