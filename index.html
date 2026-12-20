@@ -484,6 +484,7 @@ const difficulties = {
 };
 let difficulty = "normal";
 let puzzleType = "goal";
+let corridorTourCache;
 let boardSize = baseBoardSize;
 let cardSize = boardSize * 2;
 let cropLimit = cardSize - boardSize;
@@ -1231,13 +1232,96 @@ function makeMazeCards() {
 }
 
 function corridorTour() {
-  // Reverse the floor sweep on alternate floors so every transition is one move.
-  const floor = [];
-  for (let x = 0; x < boardSize; x++) {
-    for (let i = 0; i < boardSize; i++) floor.push({ x, y: x % 2 ? maxCoordinate - i : i });
+  const key = boardSize + ":" + difficulty;
+  if (corridorTourCache?.key === key) return corridorTourCache.tour;
+  const size = boardSize, last = size - 1, area = size ** 2, total = size ** 3;
+  const path = new Int32Array(total), positionInPath = new Int32Array(total);
+  const axes = [area, size, 1];
+  const axisBetween = (a, b) => axes.indexOf(Math.abs(a - b));
+  const decode = (cell) => [Math.floor(cell / area), Math.floor(cell / size) % size, cell % size];
+  const projectIndex = (cell, plane) => {
+    if (plane === 0) return cell % area;
+    if (plane === 1) return Math.floor(cell / area) * size + cell % size;
+    return Math.floor(cell / size);
+  };
+  const projectedEdge = (a, b, plane) => {
+    const first = projectIndex(a, plane), second = projectIndex(b, plane);
+    return Math.min(first, second) * area + Math.max(first, second);
+  };
+  let length = 0;
+  for (let z = 0; z < size; z++) {
+    for (let row = 0; row < size; row++) {
+      for (let col = 0; col < size; col++) {
+        const x = z % 2 ? last - row : row;
+        const column = z % 2 ? last - col : col;
+        const y = x % 2 ? last - column : column;
+        const cell = x * area + y * size + z;
+        positionInPath[cell] = length;
+        path[length++] = cell;
+      }
+    }
   }
-  const reversed = floor.slice().reverse();
-  return Array.from({ length: boardSize }, (_, z) => (z % 2 ? reversed : floor).map((cell) => ({ ...cell, z }))).flat();
+
+  const axisUses = [0, 0, 0];
+  const projectionUses = axes.map(() => new Uint16Array(area ** 2));
+  function countEdge(a, b, axis, delta) {
+    axisUses[axis] += delta;
+    for (let plane = 0; plane < 3; plane++) {
+      if (plane !== axis) projectionUses[plane][projectedEdge(a, b, plane)] += delta;
+    }
+  }
+  for (let i = 1; i < total; i++) countEdge(path[i - 1], path[i], axisBetween(path[i - 1], path[i]), 1);
+  let seed = difficulties[difficulty].seed;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  // Link the endpoint to a neighboring cell already on the route and reverse the
+  // suffix. The route stays connected and still visits each cell exactly once.
+  for (let turn = 0; turn < Math.min(total * 18, 22000); turn++) {
+    const end = path[total - 1], coords = decode(end);
+    const endAxis = axisBetween(path[total - 2], end);
+    let best = null;
+    for (let added = 0; added < 3; added++) {
+      for (const delta of [-1, 1]) {
+        const coord = coords[added] + delta;
+        if (coord < 0 || coord >= size) continue;
+        const cell = end + delta * axes[added], pivot = positionInPath[cell];
+        if (pivot >= total - 2) continue;
+        const next = path[pivot + 1], removed = axisBetween(cell, next);
+        const before = pivot > 0 ? axisBetween(path[pivot - 1], cell) : -1;
+        const after = axisBetween(next, path[pivot + 2]);
+        const bends = Number(before >= 0 && before !== added) - Number(before >= 0 && before !== removed)
+          + Number(added !== endAxis) - Number(removed !== after);
+        let extraOpenings = 0;
+        for (let plane = 0; plane < 3; plane++) {
+          if (plane !== removed && projectionUses[plane][projectedEdge(cell, next, plane)] === 1) extraOpenings--;
+          if (plane !== added && projectionUses[plane][projectedEdge(cell, end, plane)] === 0) extraOpenings++;
+        }
+        const balance = (axisUses[removed] - axisUses[added]) / total;
+        // Once the directions are mixed, favor preserving more walls on the faces.
+        const score = bends * .34 + balance * 1.1 - (turn > total * 1.5 ? 1.25 * extraOpenings : 0) + random();
+        if (!best || score > best.score) best = { pivot, removed, added, score };
+      }
+    }
+    if (!best) break;
+    const { pivot, removed, added } = best;
+    countEdge(path[pivot], path[pivot + 1], removed, -1);
+    countEdge(path[pivot], end, added, 1);
+    for (let i = pivot + 1, j = total - 1; i < j; i++, j--) {
+      const first = path[i], second = path[j];
+      path[i] = second;
+      path[j] = first;
+      positionInPath[first] = j;
+      positionInPath[second] = i;
+    }
+  }
+  const tour = Array.from(path, (cell) => {
+    const [x, y, z] = decode(cell);
+    return { x, y, z };
+  });
+  corridorTourCache = { key, tour };
+  return tour;
 }
 
 function orientCell(index, [v, h]) {
