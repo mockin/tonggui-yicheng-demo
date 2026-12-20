@@ -1,0 +1,2316 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#152329">
+  <title>同轨异城 · 三维迷宫</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f4f2ea;
+      --panel: #fcfbf5;
+      --ink: #172b32;
+      --muted: #53615c;
+      --line: #d8dbce;
+      --teal: #006253;
+      --mint: #acf5cf;
+      --error: #a13b24;
+      font-family: "Geist", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: var(--paper); }
+    button, summary { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: default; }
+    button:focus-visible, summary:focus-visible { outline: 3px solid #0a8470; outline-offset: 3px; }
+    .topbar { background: #152329; color: #fffef6; }
+    .topbar-inner, main { max-width: 1400px; width: calc(100% - 64px); margin-inline: auto; }
+    .topbar-inner { min-height: 67px; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+    .brand { display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 700; letter-spacing: .07em; }
+    .brand-mark { width: 24px; height: 24px; border: 1px solid #90a79e; display: grid; place-items: center; transform: rotate(45deg); }
+    .brand-mark::before { content: ""; width: 9px; height: 9px; background: var(--mint); }
+    .topbar span:last-child { font-size: 12px; color: #aabcd0; }
+    main { padding: 35px 0 45px; }
+    .intro { display: flex; align-items: end; justify-content: space-between; gap: 22px; margin-bottom: 23px; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(35px, 5vw, 65px); letter-spacing: -.045em; line-height: 1.08; }
+    .intro p { margin-top: 9px; font-size: 14px; color: var(--muted); line-height: 1.6; }
+    .intro strong { color: var(--teal); }
+    #auto-demo {
+      min-height: 42px; padding: 7px 14px; flex: none; background: #dcefe1;
+      color: var(--teal); border: 1px solid #71a18b; border-radius: 5px; font-weight: 700;
+    }
+    .intro-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+    .intro-controls label { color: var(--muted); font-size: 13px; white-space: nowrap; }
+    .intro-controls select {
+      margin-left: 5px; min-height: 42px; padding: 4px 8px;
+      color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 5px;
+    }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(432px, 46%); gap: 16px; align-items: start; }
+    .split-view { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; min-width: 0; }
+    .panel { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; min-width: 0; }
+    .game { padding: 18px; }
+    .game-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+    .game-header h2, .atlas h2 { font-size: 20px; }
+    .game-header p, .atlas > p { color: var(--muted); margin-top: 6px; font-size: 13px; line-height: 1.5; }
+    .face-label { padding: 7px 10px; font-size: 13px; font-weight: 700; color: var(--teal); background: #e0f2e6; border-radius: 4px; white-space: nowrap; }
+    .play {
+      --board-limit: clamp(320px, calc(100vh - 350px), 680px);
+      display: grid; grid-template-columns: minmax(0, var(--board-limit)) 153px;
+      gap: 16px; align-items: start; justify-content: center;
+    }
+    .board-region { min-width: 0; }
+    .legend { display: flex; flex-wrap: wrap; gap: 7px 15px; padding-top: 10px; font-size: 12px; color: var(--muted); }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .chip { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+    .chip.track { background: #15917a; height: 3px; }
+    .chip.projection { width: 16px; height: 0; border-top: 2px dashed #437d9c; }
+    .chip.goal { background: #eaaa52; transform: rotate(45deg); }
+    .controls { min-width: 0; }
+    .stats { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; }
+    .stat { padding: 8px; background: #eeefe6; border-radius: 4px; }
+    .stat span { display: block; font-size: 11px; color: var(--muted); }
+    .stat b { display: block; margin-top: 4px; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .pad { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin-top: 15px; }
+    .pad button, .utility button {
+      background: transparent; color: var(--ink); border: 1px solid #adbaae; border-radius: 4px; min-height: 38px; padding: 5px 8px;
+    }
+    .pad button { background: #e2ede4; padding: 4px 2px; min-height: 43px; font-size: 13px; line-height: 1.05; }
+    .pad button:hover:not(:disabled), .utility button:hover:not(:disabled) { background: #d5e8da; }
+    .pad button:disabled, .utility button:disabled { opacity: .5; }
+    .pad kbd { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; }
+    .pad [data-move="forward"] { grid-column: 3 / span 2; grid-row: 1; }
+    .pad [data-move="left"] { grid-column: 1 / span 2; grid-row: 2; }
+    .pad [data-move="back"] { grid-column: 3 / span 2; grid-row: 2; }
+    .pad [data-move="right"] { grid-column: 5 / span 2; grid-row: 2; }
+    .pad [data-move="lower"], .pad [data-move="rise"] { grid-row: 3; background: #e9ecf3; }
+    .pad [data-move="lower"] { grid-column: 1 / span 3; }
+    .pad [data-move="rise"] { grid-column: 4 / span 3; }
+    .hint { color: var(--muted); font-size: 11px; margin-top: 7px; text-align: center; }
+    .utility { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 15px; }
+    .utility button { font-size: 13px; }
+    #replay { grid-column: 1 / -1; background: #dcefe1; color: var(--teal); border-color: #71a18b; font-weight: 700; }
+    #edit-placement { grid-column: 1 / -1; }
+    .answer-controls { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    #answer-pause { grid-column: 1 / -1; }
+    .status { margin-top: 13px; background: #eaf0e6; padding: 9px 10px; border-radius: 4px; min-height: 53px; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+    .status[data-tone="error"] { background: #f8e8de; color: var(--error); }
+    .status[data-tone="good"] { background: #dff2e3; color: var(--teal); }
+    .status button { display: block; margin-top: 5px; padding: 2px 0; border: none; background: transparent; color: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+    .answer { border-top: 1px solid var(--line); margin-top: 15px; font-size: 13px; }
+    .answer summary { padding-top: 12px; cursor: pointer; color: var(--teal); font-weight: 700; }
+    .answer-content { margin-top: 10px; color: var(--muted); line-height: 1.55; }
+    .route { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 10px; }
+    .route span { padding: 3px 6px; color: var(--ink); background: #edf0e7; border-radius: 3px; font-weight: 700; }
+    .atlas { padding: 13px; }
+    .atlas-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 13px 0 8px; }
+    .atlas-tools button, .net-tools button, .face-jump {
+      min-height: 34px; padding: 4px 9px; color: var(--ink); background: #f3f4eb;
+      border: 1px solid #d2d9cc; border-radius: 4px; font-size: 12px;
+    }
+    .atlas-tools button:hover:not(:disabled), .net-tools button:hover, .face-jump:hover { border-color: #4b8576; }
+    .atlas-tools button[aria-pressed="true"], .net-tools button[aria-pressed="true"], .face-jump[aria-pressed="true"] {
+      border-color: #006253; background: #dcefe1;
+    }
+    .atlas-tools button:disabled { opacity: .48; }
+    .atlas-tools button[data-hit="true"], .face-jump[data-hit="true"] {
+      border-color: #a13b24; background: #f8e8de; color: var(--error);
+    }
+    .cube-stage {
+      --edge: 135px;
+      position: relative; height: 252px; margin-top: 10px; overflow: hidden; perspective: 650px;
+      border-radius: 5px; isolation: isolate; cursor: grab; touch-action: none; user-select: none;
+      background: radial-gradient(ellipse at 50% 38%, #2b484d, #142930 73%);
+    }
+    .primary-stage { height: auto; min-height: 248px; aspect-ratio: 1.16; margin-top: 0; }
+    .move-preview { min-height: 32px; margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.45; }
+    .move-preview[data-tone="good"] { color: var(--teal); }
+    .move-preview[data-tone="error"] { color: var(--error); }
+    .main-view-actions { align-items: center; }
+    .face-crop-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 12px; }
+    .face-crop-tools select { margin-left: 5px; min-height: 31px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+    .primary-stage[data-crop="true"] { cursor: move; }
+    .primary-stage[data-crop-drag="true"] { cursor: grabbing; }
+    .main-view-actions .legend { padding-top: 0; }
+    .net-stage {
+      margin-top: 10px; padding: 9px; perspective: 900px; overflow: hidden;
+      border: 1px solid #d0dbd0; border-radius: 5px; background: #ebf0e6;
+      cursor: grab; touch-action: pan-y; user-select: none;
+    }
+    .net-sheet {
+      position: relative; width: 100%; max-width: 300px; margin-inline: auto; aspect-ratio: 3 / 4;
+      transform-style: preserve-3d; transition: transform 220ms ease-out;
+    }
+    .net-stage[data-dragging="true"] .net-sheet { transition: none; }
+    .net-stage[data-dragging="true"], .net-stage[data-dragging="true"] .net-face { cursor: grabbing; }
+    .net-side {
+      position: absolute; inset: 0; display: grid; backface-visibility: hidden;
+      grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr));
+    }
+    .net-side.is-back { transform: rotateY(180deg); }
+    .net-face {
+      display: grid; grid-template-rows: auto minmax(0, 1fr); place-items: center; min-width: 0;
+      padding: 3px; border: 1px solid #5e807c; color: #e1eee5; background: #203b43;
+      font-size: 10px; line-height: 1.15; text-align: center; cursor: grab;
+    }
+    .net-side.is-back .net-face { background: #314442; }
+    .net-face[aria-pressed="true"] { position: relative; box-shadow: inset 0 0 0 2px #9df0c7; }
+    .net-face[data-hit="true"] { position: relative; box-shadow: inset 0 0 0 2px #f69672; color: #ffceb8; }
+    .net-face > * { pointer-events: none; }
+    .net-face canvas { display: block; height: 100%; width: auto; max-width: 100%; min-height: 0; transform: rotate(var(--net-turn, 0deg)); }
+    .net-face.is-inactive { grid-template-rows: auto auto; align-content: center; gap: 3px; color: #51655d; background: #dce6db; cursor: inherit; }
+    .net-side.is-back .net-face.is-inactive { background: #dce6db; }
+    .net-face small { font-size: 9px; }
+    .net-tools { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+    .cube-stage::before {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background-image: linear-gradient(#aecdc013 1px, transparent 1px), linear-gradient(90deg, #aecdc013 1px, transparent 1px);
+      background-size: 22px 22px;
+    }
+    .cube-zoom {
+      position: absolute; right: 9px; bottom: 7px; z-index: 1; pointer-events: none;
+      color: #e1eee5; font-size: 11px; font-variant-numeric: tabular-nums;
+    }
+    .cube-overview { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+    .cube-stage[data-dragging="true"], .cube-stage[data-dragging="true"] .cube-face { cursor: grabbing; }
+    .cube-model {
+      position: absolute; top: 50%; left: 50%; width: var(--edge); height: var(--edge);
+      margin: calc(var(--edge) / -2) 0 0 calc(var(--edge) / -2);
+      transform-style: preserve-3d;
+    }
+    .cube-face {
+      --face-rim: #668581;
+      position: absolute; inset: 0; width: 100%; height: 100%; padding: 0;
+      backface-visibility: hidden;
+      transform: var(--face-turn) translateZ(calc(var(--edge) / 2)) var(--surface-turn, rotateY(0deg));
+      background: #20393f; color: #d3e7df; border: 0; border-radius: 1px; cursor: grab;
+    }
+    .cube-face::after {
+      content: ""; position: absolute; inset: 0; border: 2px solid var(--face-rim);
+      border-radius: inherit; pointer-events: none;
+    }
+    .cube-stage[data-layer="1"] .cube-face { --surface-turn: rotateY(180deg); background: #303b35; }
+    .cube-face[aria-pressed="true"] { --face-rim: #9df0c7; color: #aeefcf; }
+    .cube-face[data-hit="true"] { --face-rim: #f69672; color: #ffba9f; }
+    .cube-face canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .cube-face span { font-size: 11px; line-height: 1; text-align: center; }
+    .cube-face:not(.is-inactive) span {
+      position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%);
+      padding: 1px 2px; border-radius: 2px; background: #142a31cf; font-size: 9px; white-space: nowrap;
+    }
+    .cube-face > * { pointer-events: none; }
+    .cube-face.is-inactive {
+      display: grid; grid-template-rows: auto; place-content: center; color: #a3b6af; pointer-events: none;
+      background: repeating-linear-gradient(135deg, #253d43 0 9px, #29434b 9px 10px);
+    }
+    .cube-help { margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+    .chip.start { border: 1px solid #6d827b; border-radius: 50%; }
+    .face-picker { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 9px; }
+    .face-jump { min-height: 34px; padding-inline: 6px; }
+    .face-jump small { display: block; margin-top: 3px; font-size: 10px; font-variant-numeric: tabular-nums; }
+    .rules { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; line-height: 1.7; }
+    .onsite-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 390px); gap: 16px; align-items: start; }
+    .onsite-panel { padding: 17px; }
+    .onsite-panel h2 { font-size: 20px; }
+    .onsite-panel p { color: var(--muted); font-size: 13px; line-height: 1.5; margin-top: 5px; }
+    .card-library {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(87px, 1fr)); gap: 7px;
+      max-height: 532px; overflow: auto; padding: 4px; margin: 12px -4px 0;
+    }
+    .maze-card, .placement-face, .placement-actions button {
+      background: #f3f4eb; color: var(--ink); border: 1px solid #cbd7c8; border-radius: 4px;
+    }
+    .maze-card { min-width: 0; padding: 5px; text-align: left; }
+    .maze-card:hover, .placement-face:hover { border-color: #4b8576; }
+    .maze-card[aria-pressed="true"], .placement-face[aria-pressed="true"] {
+      background: #dcefe1; border-color: #006253;
+    }
+    .maze-card[data-used="true"] { border-style: dashed; }
+    .maze-card strong, .placement-face strong { font-size: 12px; }
+    .maze-card small, .placement-face small { color: var(--muted); font-size: 10px; }
+    .card-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 3px; margin-bottom: 4px; white-space: nowrap; }
+    .card-maps { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+    .card-maps canvas, .placement-preview canvas { display: block; width: 100%; aspect-ratio: 1; background: #203b43; border-radius: 2px; }
+    .placement-net {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
+      max-width: 240px; margin: 12px auto;
+    }
+    .placement-face {
+      min-width: 0; min-height: 42px; aspect-ratio: 1.38; padding: 3px; display: grid; place-content: center;
+    }
+    .placement-face[data-filled="true"] { background: #e3efdf; }
+    .placement-face[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #16725e; }
+    .placement-preview { margin-top: 11px; }
+    .placement-preview strong { font-size: 13px; }
+    .placement-preview .card-maps { max-width: 188px; margin: 6px 0; gap: 6px; }
+    .placement-preview small { display: block; margin-bottom: 4px; color: var(--muted); font-size: 11px; }
+    .placement-preview .crop-maps { max-width: none; }
+    .crop-maps canvas { cursor: grab; touch-action: none; }
+    .crop-maps canvas:active { cursor: grabbing; }
+    .crop-inputs { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; }
+    .crop-inputs label { font-size: 12px; color: var(--muted); }
+    .crop-inputs select { margin-left: 4px; min-height: 29px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+    .crop-example { grid-column: 1 / -1; padding: 14px 17px; }
+    .crop-example summary { font-weight: 700; color: var(--teal); cursor: pointer; }
+    .example-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.25fr); gap: 12px; margin-top: 13px; max-width: 830px; }
+    .example-layout figure { margin: 0; min-width: 0; }
+    .example-layout figcaption, .crop-example p { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 5px 0; }
+    .example-layout canvas { display: block; width: 100%; max-width: 205px; aspect-ratio: 1; border-radius: 3px; }
+    .example-layout .card-maps canvas { max-width: 130px; }
+    .example-placement { align-self: center; }
+    .placement-actions { margin-top: 13px; display: flex; gap: 7px; align-items: center; }
+    .placement-actions button { min-height: 38px; padding: 5px 10px; font-size: 13px; }
+    .placement-actions button:disabled { opacity: .5; }
+    #start-onsite { background: #dcefe1; color: var(--teal); border-color: #71a18b; font-weight: 700; }
+    #onsite-status[data-tone="error"] { color: var(--error); }
+    [hidden] { display: none !important; }
+    @media (max-width: 1120px) {
+      .topbar-inner, main { width: calc(100% - 44px); }
+      .play { grid-template-columns: minmax(0, var(--board-limit)) 132px; gap: 12px; }
+      .cube-stage { --edge: 108px; height: 220px; }
+    }
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+      .cube-stage { --edge: 135px; height: 252px; }
+    }
+    .cube-stage.primary-stage { height: auto; }
+    @media (max-width: 920px) {
+      .play { grid-template-columns: 1fr; }
+      .controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 155px); gap: 8px 13px; }
+      .pad { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
+      .hint { grid-column: 2; grid-row: 3; margin-top: 0; }
+      .utility, .status { margin-top: 0; }
+      .status { grid-column: 1 / -1; }
+    }
+    @media (max-width: 710px) {
+      .topbar-inner, main { width: calc(100% - 26px); }
+      main { padding-top: 24px; }
+      .topbar-inner { min-height: 55px; }
+      .intro { margin-bottom: 16px; flex-wrap: wrap; align-items: start; gap: 12px; }
+      .intro-controls { justify-content: flex-start; }
+      .game { padding: 12px; }
+      .atlas-tools button, .net-tools button, .face-jump { min-height: 44px; }
+      .onsite-layout { grid-template-columns: 1fr; }
+      .card-library { max-height: 315px; }
+    }
+    @media (max-width: 570px) {
+      .split-view { grid-template-columns: 1fr; }
+      .example-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .example-placement { grid-column: 1 / -1; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; }
+      .net-sheet { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar"><div class="topbar-inner">
+    <div class="brand"><i class="brand-mark" aria-hidden="true"></i> 平行城市实验</div><span>单人 · 空间推理</span>
+  </div></header>
+  <main>
+    <div class="intro"><div>
+      <h1>同轨异城</h1>
+      <p id="size-intro"></p>
+    </div><div class="intro-controls">
+      <label>立方体每面<select id="board-size"></select></label>
+      <label>难度<select id="maze-difficulty"></select></label>
+      <button type="button" id="auto-demo">自动演示</button>
+    </div></div>
+    <section class="onsite-layout" id="onsite-setup" aria-label="现场配图" hidden>
+      <details class="panel crop-example" id="crop-example">
+        <summary id="size-example-title">看例题</summary>
+        <div class="example-layout">
+          <figure>
+            <figcaption id="example-front-caption"></figcaption>
+            <canvas id="example-front" role="img" aria-label="例题正面原图和裁切框"></canvas>
+          </figure>
+          <figure>
+            <figcaption id="example-back-caption"></figcaption>
+            <canvas id="example-back" role="img" aria-label="例题背面原图和对应裁切框"></canvas>
+          </figure>
+          <figure class="example-placement">
+            <figcaption id="size-example-placement"></figcaption>
+            <div class="card-maps">
+              <div><small>前外</small><canvas id="example-cut-front" role="img" aria-label="例题前外迷宫"></canvas></div>
+              <div><small>前内</small><canvas id="example-cut-back" role="img" aria-label="例题前内迷宫"></canvas></div>
+            </div>
+          </figure>
+        </div>
+        <p>实物翻到背面时，同一块裁切区域会左右对调。可载入整套例题，查看六面的裁切位置并试玩。</p>
+        <div class="placement-actions"><button type="button" id="load-crop-example">载入完整例题</button></div>
+      </details>
+      <div class="panel onsite-panel">
+        <h2 id="size-library-title"></h2>
+        <p id="size-library-help"></p>
+        <div class="card-library" id="card-library" aria-label="50 张双面迷宫图"></div>
+      </div>
+      <div class="panel onsite-panel">
+        <h2 id="placement-heading">已贴 0 / 6 面</h2>
+        <p id="size-placement-help"></p>
+        <div class="placement-net" id="placement-net" aria-label="立方体的六个面位"></div>
+        <div class="placement-preview" id="placement-preview" hidden>
+          <strong id="preview-card-name"></strong>
+          <div class="card-maps crop-maps">
+            <div><small id="size-front-label"></small><canvas id="card-front" role="img" aria-label="正面原图，可拖拽移动裁切框"></canvas></div>
+            <div><small id="size-back-label"></small><canvas id="card-back" role="img" aria-label="背面原图，可拖拽移动裁切框"></canvas></div>
+          </div>
+          <div class="crop-inputs" aria-label="以正面左上角为基准">
+            <label>正面起始行<select id="crop-row"></select></label>
+            <label>正面起始列<select id="crop-col"></select></label>
+          </div>
+          <p>拖动绿框选取位置，正反面会一起移动。</p>
+        </div>
+        <div class="placement-actions">
+          <button type="button" id="remove-card" disabled>取下此面</button>
+          <button type="button" id="start-onsite" disabled>开始作答</button>
+        </div>
+        <p id="onsite-status" role="status"></p>
+      </div>
+    </section>
+    <div class="layout" id="game-layout" hidden>
+      <section class="panel game" aria-labelledby="level-title">
+        <div class="game-header">
+          <div><h2 id="level-title"></h2><p id="brief"></p></div>
+          <span class="face-label">三维总览</span>
+        </div>
+        <div class="play">
+          <div class="board-region">
+            <div class="cube-stage primary-stage" id="overview-stage" aria-describedby="move-preview">
+              <canvas class="cube-overview" id="cube-overview" role="img">人物位置与三维轨迹</canvas>
+              <span id="overview-zoom" class="cube-zoom" aria-hidden="true">100%</span>
+            </div>
+            <p class="move-preview" id="move-preview">拖拽旋转、滚轮缩放。悬停方向按钮可预览下一格。</p>
+            <div class="atlas-tools main-view-actions">
+              <button type="button" id="overview-reset" aria-label="三维总览视角复位">视角复位</button>
+              <button type="button" id="show-remainder" aria-pressed="true">显示未选区域</button>
+              <button type="button" id="edit-face-crop" aria-pressed="false">调整裁切</button>
+              <div class="legend" aria-label="三维总览图例">
+                <span><i class="chip start"></i>起点</span><span><i class="chip track"></i>已走路线</span><span><i class="chip projection"></i>投影线</span><span><i class="chip goal"></i>终点</span>
+              </div>
+            </div>
+            <div class="face-crop-tools" id="face-crop-tools" hidden>
+              <label>要调整的面<select id="crop-face"><option value="0">前外</option></select></label>
+              <span id="live-crop-position"></span>
+            </div>
+          </div>
+          <div class="controls">
+            <div class="stats">
+              <div class="stat"><span>X, Y, Z</span><b id="coords"></b></div>
+              <div class="stat"><span>步数</span><b id="moves"></b></div>
+            </div>
+            <div class="pad" aria-label="按三维总览的镜头方向移动">
+              <button type="button" data-move="forward" aria-label="前进，W 或上方向键">前<kbd>W / ↑</kbd></button>
+              <button type="button" data-move="left" aria-label="向左，A 或左方向键">左<kbd>A / ←</kbd></button>
+              <button type="button" data-move="back" aria-label="后退，S 或下方向键">后<kbd>S / ↓</kbd></button>
+              <button type="button" data-move="right" aria-label="向右，D 或右方向键">右<kbd>D / →</kbd></button>
+              <button type="button" data-move="lower" aria-label="下降，Q">下降<kbd>Q</kbd></button>
+              <button type="button" data-move="rise" aria-label="上升，E">上升<kbd>E</kbd></button>
+            </div>
+            <p class="hint">前后左右跟随主镜头</p>
+            <div class="utility">
+              <button type="button" id="undo">退一步</button>
+              <button type="button" id="reset">重开</button>
+              <button type="button" id="replay">解答</button>
+              <button type="button" id="edit-placement" hidden>调整贴图</button>
+              <div class="answer-controls" id="answer-controls" role="group" aria-label="解答播放控制" hidden>
+                <button type="button" id="answer-pause">暂停</button>
+                <button type="button" id="answer-prev" disabled>上一步</button>
+                <button type="button" id="answer-next" disabled>下一步</button>
+              </div>
+            </div>
+            <div class="status" id="status" aria-live="polite">
+              <span id="status-text"></span><button type="button" id="inspect-hit" hidden>查看挡路面</button>
+            </div>
+          </div>
+        </div>
+        <details class="answer" id="answer">
+          <summary>本题答案</summary>
+          <div class="answer-content">
+            <p id="answer-text"></p><div class="route" id="route" aria-label="答案路线"></div>
+          </div>
+        </details>
+      </section>
+      <div class="split-view">
+        <aside class="panel atlas" aria-labelledby="atlas-title">
+          <h2 id="atlas-title">立体迷宫</h2>
+          <p id="atlas-description"></p>
+          <div class="cube-stage" id="cube-stage" data-layer="0" aria-describedby="cube-help">
+            <div class="cube-model" id="cube-model"></div>
+            <span id="cube-zoom" class="cube-zoom" aria-hidden="true">100%</span>
+          </div>
+          <div class="atlas-tools" role="group" aria-label="迷宫立方体视图">
+            <button type="button" id="cube-outer" aria-pressed="true">外侧</button>
+            <button type="button" id="cube-inner" aria-pressed="false">内侧</button>
+            <button type="button" id="cube-reset">对准当前面</button>
+            <button type="button" id="camera-reset" aria-label="立体迷宫视角复位">视角复位</button>
+          </div>
+          <p class="cube-help" id="cube-help">与三维总览共享视角 · 点击立方体面查看迷宫</p>
+          <div class="face-picker" id="face-picker" role="group" aria-label="快速查看当前层的世界"></div>
+          <p class="rules">前后是 XY 面，左右是 XZ 面，上下是 YZ 面。一步只改变一个轴。如果移动后的投影落入任意一面的墙格，该步会被拦下。</p>
+        </aside>
+        <aside class="panel atlas" aria-labelledby="net-title">
+          <h2 id="net-title">T 形展开图</h2>
+          <p id="net-description"></p>
+          <div class="net-stage" id="net-stage" aria-describedby="net-help">
+            <div class="net-sheet" id="net-sheet">
+              <div class="net-side" id="net-front" aria-label="外侧六面" role="group"></div>
+              <div class="net-side is-back" id="net-back" aria-label="内侧六面" role="group" aria-hidden="true" inert></div>
+            </div>
+          </div>
+          <div class="net-tools" role="group" aria-label="展开图正反面">
+            <button type="button" id="net-outer" aria-pressed="true">正面 · 外侧</button>
+            <button type="button" id="net-inner" aria-pressed="false">背面 · 内侧</button>
+          </div>
+          <p class="cube-help" id="net-help">左右拖拽翻面，点击有地图的方格对准对应立方体面。</p>
+        </aside>
+      </div>
+    </div>
+  </main>
+  <script>
+const byId = (id) => document.getElementById(id);
+const baseBoardSize = 6;
+const maxBoardSize = 16;
+const difficulties = {
+  easy: { label: "简单", seed: 485923 },
+  normal: { label: "普通", seed: 240484 },
+  hard: { label: "困难", seed: 93770168 },
+};
+let difficulty = "normal";
+let boardSize = baseBoardSize;
+let cardSize = boardSize * 2;
+let cropLimit = cardSize - boardSize;
+const replayStepMs = 500;
+let maxCoordinate = boardSize - 1;
+const mapAxes = { XY: ["x", "y"], XZ: ["x", "z"], YZ: ["z", "y"] };
+const direction = {
+  U: { axis: "x", delta: 1, label: "上升" },
+  D: { axis: "x", delta: -1, label: "下降" },
+  R: { axis: "y", delta: 1, label: "右" },
+  L: { axis: "y", delta: -1, label: "左" },
+  F: { axis: "z", delta: 1, label: "前" },
+  B: { axis: "z", delta: -1, label: "后" },
+};
+const keyActions = {
+  arrowup: "forward", arrowright: "right", arrowdown: "back", arrowleft: "left",
+  w: "forward", d: "right", s: "back", a: "left", q: "lower", e: "rise",
+};
+const horizontalMoves = [
+  { forward: "F", right: "R", back: "B", left: "L" },
+  { forward: "R", right: "B", back: "L", left: "F" },
+  { forward: "B", right: "L", back: "F", left: "R" },
+  { forward: "L", right: "F", back: "R", left: "B" },
+];
+const actionLabels = { forward: "前进", right: "向右", back: "后退", left: "向左", rise: "上升", lower: "下降" };
+const node = (tag, className, label) => {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (label) el.textContent = label;
+  return el;
+};
+const cubeStage = byId("cube-stage");
+const cubeModel = byId("cube-model");
+const overviewStage = byId("overview-stage");
+const overviewCanvas = byId("cube-overview");
+const netStage = byId("net-stage");
+const netSheet = byId("net-sheet");
+const netSides = [byId("net-front"), byId("net-back")];
+const netButtons = [byId("net-outer"), byId("net-inner")];
+const defaultCamera = { yaw: -34, pitch: -23, zoom: 1 };
+const camera = { ...defaultCamera };
+const layerButtons = [byId("cube-outer"), byId("cube-inner")];
+const cubeSides = [
+  { name: "前", plane: "XY", axis: "z", high: false, turn: "rotateY(0deg)", yaw: -26, pitch: -18 },
+  { name: "右", plane: "XZ", axis: "y", high: true, turn: "rotateY(90deg)", yaw: -66, pitch: -18 },
+  { name: "后", plane: "XY", axis: "z", high: true, turn: "rotateY(180deg)", yaw: 154, pitch: -18, reverseColumns: true },
+  { name: "左", plane: "XZ", axis: "y", high: false, turn: "rotateY(-90deg)", yaw: 66, pitch: -18, reverseColumns: true },
+  { name: "上", plane: "YZ", axis: "x", high: true, turn: "rotateX(90deg)", yaw: -26, pitch: -68 },
+  { name: "下", plane: "YZ", axis: "x", high: false, turn: "rotateX(-90deg)", yaw: -26, pitch: 68, reverseRows: true },
+];
+// Face order matches cubeSides. The net folds around the top face.
+const netSlots = [
+  { row: 3, col: 2, turn: 0 },
+  { row: 2, col: 3, turn: -90 },
+  { row: 1, col: 2, turn: 180 },
+  { row: 2, col: 1, turn: 90 },
+  { row: 2, col: 2, turn: 0 },
+  { row: 4, col: 2, turn: 0 },
+];
+const padButtons = [...document.querySelectorAll("[data-move]")];
+const wallTops = { XY: "#7799a0", XZ: "#92a39b", YZ: "#9b9e8a" };
+let mode = "setup";
+let level;
+let selected;
+let trail;
+let impact;
+let completed;
+let answerPlayback = null;
+let timer;
+let cubeFaces;
+let cubeLayer = 0;
+let netFaces = [];
+let netSide = 0;
+let netAngle = 0;
+let hitIndex;
+let hoveredAction = null;
+let focusedAction = null;
+let mazeCards = makeMazeCards();
+const placements = Array(cubeSides.length).fill(null);
+const cardControls = [];
+const placementControls = [];
+let pendingCard = null;
+let focusedSlot = 0;
+let showRemainder = true;
+let setupDemo = null;
+let setupDemoTimer;
+let editingFaceCrop = false;
+let faceCropDrag = null;
+let overviewFrame;
+
+function cameraMove(action) {
+  if (action === "rise") return "U";
+  if (action === "lower") return "D";
+  const quarterTurn = Math.round(camera.yaw / 90);
+  const heading = horizontalMoves[(quarterTurn % 4 + 4) % 4];
+  const pitch = (camera.pitch % 360 + 360) % 360;
+  // After passing a pole, the camera looks along the opposite floor direction.
+  if (pitch > 90 && pitch < 270) {
+    if (action === "forward") return heading.back;
+    if (action === "back") return heading.forward;
+  }
+  return heading[action];
+}
+
+function locationKey(v, h) {
+  return v * boardSize + h;
+}
+
+function project(position, face) {
+  const [vertical, horizontal] = mapAxes[face.plane];
+  return { v: position[vertical], h: position[horizontal] };
+}
+
+function faceMirroring(index) {
+  const side = cubeSides[index % cubeSides.length];
+  // Inner textures are rotated 180 degrees around their local vertical axis.
+  return {
+    rows: Boolean(side.reverseRows),
+    columns: Boolean(side.reverseColumns) !== (index >= cubeSides.length),
+  };
+}
+
+function pair({ v, h }) {
+  return "(" + v + ", " + h + ")";
+}
+function status(message, tone = "", blocker = -1) {
+  byId("status-text").textContent = message;
+  byId("status").dataset.tone = tone;
+  hitIndex = blocker;
+  byId("inspect-hit").hidden = blocker < 0;
+}
+function point({ x, y, z }) {
+  return "(" + x + ", " + y + ", " + z + ")";
+}
+
+function sizeLabel(size) {
+  return size + "×" + size;
+}
+
+function goalPosition() {
+  return { x: maxCoordinate, y: maxCoordinate, z: maxCoordinate };
+}
+
+function moveTarget(position, { axis, delta }) {
+  return { ...position, [axis]: position[axis] + delta };
+}
+
+function blockedProjection(face, position, axis) {
+  if (!mapAxes[face.plane].includes(axis)) return null;
+  const projected = project(position, face);
+  return face.cells.has(locationKey(projected.v, projected.h)) ? projected : null;
+}
+
+function reachedGoal(position) {
+  return position.x === maxCoordinate && position.y === maxCoordinate && position.z === maxCoordinate;
+}
+
+function planMove(move) {
+  const movement = direction[move];
+  const { axis } = movement;
+  const target = moveTarget(trail.at(-1), movement);
+  const outside = target[axis] < 0 || target[axis] > maxCoordinate;
+  const blockers = new Map();
+  if (!outside) {
+    level.faces.forEach((face, index) => {
+      const hit = blockedProjection(face, target, axis);
+      if (hit) blockers.set(index, hit);
+    });
+  }
+  return { axis, target, outside, blockers };
+}
+function stopPlayback() {
+  clearTimeout(timer);
+  answerPlayback = null;
+}
+function resetRun() {
+  stopPlayback();
+  trail = [{ x: 0, y: 0, z: 0 }];
+  impact = null;
+  completed = false;
+  status("从 (0, 0, 0) 出发，前往 " + point(goalPosition()) + "。");
+}
+
+function drawMazeSurface(canvas, width, walls, wallColor, { columns = false, rows = false, size = boardSize } = {}) {
+  if (canvas.width !== width || canvas.height !== width) {
+    canvas.width = width;
+    canvas.height = width;
+  }
+  const context = canvas.getContext("2d");
+  const cell = width / size;
+  const center = (i) => (i + 0.5) * cell;
+  const horizontalCenter = (h) => center(columns ? size - 1 - h : h);
+  const verticalCenter = (v) => center(rows ? v : size - 1 - v);
+  context.fillStyle = "#142a31";
+  context.fillRect(0, 0, width, width);
+  for (let row = 0; row < size; row++) {
+    for (let col = 0; col < size; col++) {
+      const x = col * cell;
+      const y = row * cell;
+      context.fillStyle = (row + col) % 2 === 0 ? "#203b43" : "#254149";
+      context.fillRect(x + 0.6, y + 0.6, cell - 1.2, cell - 1.2);
+    }
+  }
+  for (const [v, h] of walls) {
+    const span = cell * 0.89;
+    const x = horizontalCenter(h) - span / 2;
+    const y = verticalCenter(v) - span / 2;
+    context.fillStyle = wallColor;
+    context.fillRect(x, y, span, span);
+    context.fillStyle = "#405c64";
+    context.fillRect(x, y + span * 0.79, span, span * 0.21);
+    context.fillStyle = "#becdc6";
+    context.fillRect(x + span * 0.11, y + span * 0.12, span * 0.68, Math.max(1, cell * 0.035));
+  }
+  return { context, cell, horizontalCenter, verticalCenter };
+}
+
+function drawMap(canvas, faceIndex) {
+  const face = level.faces[faceIndex];
+  const { context, cell, horizontalCenter, verticalCenter } = drawMazeSurface(
+    canvas, 168, face.walls, wallTops[face.plane], faceMirroring(faceIndex),
+  );
+  const startX = horizontalCenter(0);
+  const startY = verticalCenter(0);
+  context.strokeStyle = "#94adac";
+  context.lineWidth = Math.max(1, cell * 0.023);
+  context.strokeRect(startX - cell * 0.28, startY - cell * 0.28, cell * 0.56, cell * 0.56);
+  context.save();
+  context.translate(horizontalCenter(maxCoordinate), verticalCenter(maxCoordinate));
+  context.rotate(Math.PI / 4);
+  context.fillStyle = "#efb45e";
+  context.fillRect(-cell * 0.20, -cell * 0.20, cell * 0.4, cell * 0.4);
+  context.strokeStyle = "#ffe0a4";
+  context.strokeRect(-cell * 0.29, -cell * 0.29, cell * 0.58, cell * 0.58);
+  context.restore();
+
+  if (trail.length > 1) {
+    context.beginPath();
+    let previous;
+    for (const position of trail) {
+      const projected = project(position, face);
+      if (!previous) context.moveTo(horizontalCenter(projected.h), verticalCenter(projected.v));
+      else if (projected.v !== previous.v || projected.h !== previous.h) {
+        context.lineTo(horizontalCenter(projected.h), verticalCenter(projected.v));
+      }
+      previous = projected;
+    }
+    context.lineCap = "round";
+    context.lineJoin = "round";
+    context.strokeStyle = "#60c7a7";
+    context.lineWidth = Math.max(1.5, cell * 0.093);
+    context.stroke();
+  }
+  const collision = impact?.get(faceIndex);
+  if (collision) {
+    const x = horizontalCenter(collision.h);
+    const y = verticalCenter(collision.v);
+    const cross = cell * 0.23;
+    context.fillStyle = "#682e29";
+    context.fillRect(x - cell * 0.37, y - cell * 0.37, cell * 0.74, cell * 0.74);
+    context.strokeStyle = "#ffb796";
+    context.lineWidth = Math.max(1.5, cell * 0.055);
+    context.beginPath();
+    context.moveTo(x - cross, y - cross);
+    context.lineTo(x + cross, y + cross);
+    context.moveTo(x + cross, y - cross);
+    context.lineTo(x - cross, y + cross);
+    context.stroke();
+  }
+  const current = project(trail.at(-1), face);
+  drawPerson(context, horizontalCenter(current.h), verticalCenter(current.v), cell / 40);
+}
+
+function drawPerson(context, x, y, scale) {
+  context.save();
+  context.translate(x, y);
+  context.scale(scale, scale);
+  context.lineCap = "round";
+  context.lineJoin = "round";
+  context.strokeStyle = "#0a262c";
+  context.lineWidth = 8;
+  const body = new Path2D();
+  body.moveTo(0, -4);
+  body.lineTo(0, 5);
+  body.lineTo(-6, 13);
+  body.moveTo(0, 5);
+  body.lineTo(6, 13);
+  body.moveTo(-8, 2);
+  body.lineTo(0, -3);
+  body.lineTo(8, 2);
+  context.stroke(body);
+  context.strokeStyle = "#a9f2cb";
+  context.lineWidth = 4.5;
+  context.stroke(body);
+  context.fillStyle = "#0a262c";
+  context.beginPath();
+  context.arc(0, -9, 6.3, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#e6fff0";
+  context.beginPath();
+  context.arc(0, -9, 4.4, 0, Math.PI * 2);
+  context.fill();
+  context.restore();
+}
+
+function overviewProjector(width, height, edge, perspective, zoom = camera.zoom) {
+  const { yaw, pitch } = camera;
+  const unit = edge / boardSize;
+  const middle = maxCoordinate / 2;
+  const yawRadians = yaw * Math.PI / 180;
+  const pitchRadians = pitch * Math.PI / 180;
+  const cosYaw = Math.cos(yawRadians);
+  const sinYaw = Math.sin(yawRadians);
+  const cosPitch = Math.cos(pitchRadians);
+  const sinPitch = Math.sin(pitchRadians);
+  return ({ x, y, z }) => {
+    // Scene coordinates use right, down, and toward the viewer, like the CSS cube.
+    const right = (y - middle) * unit;
+    const down = (middle - x) * unit;
+    const forward = (middle - z) * unit;
+    const yawedDepth = forward * cosYaw - right * sinYaw;
+    const sceneX = right * cosYaw + forward * sinYaw;
+    const sceneY = down * cosPitch - yawedDepth * sinPitch;
+    const depth = zoom * (down * sinPitch + yawedDepth * cosPitch);
+    const scale = zoom * perspective / (perspective - depth);
+    return { x: width / 2 + sceneX * scale, y: height / 2 + sceneY * scale, depth, scale };
+  };
+}
+
+function drawOverview() {
+  if (mode === "setup" || !trail) return;
+  const width = overviewStage.clientWidth;
+  const height = overviewStage.clientHeight;
+  if (!width || !height) return;
+  const density = Math.min(window.devicePixelRatio || 1, 2);
+  const pixelWidth = Math.round(width * density);
+  const pixelHeight = Math.round(height * density);
+  if (overviewCanvas.width !== pixelWidth || overviewCanvas.height !== pixelHeight) {
+    overviewCanvas.width = pixelWidth;
+    overviewCanvas.height = pixelHeight;
+  }
+  const context = overviewCanvas.getContext("2d");
+  context.setTransform(density, 0, 0, density, 0, 0);
+  context.clearRect(0, 0, width, height);
+  let edge = Math.min(width, height) * 0.54;
+  const mazeStyle = getComputedStyle(cubeStage);
+  const mazeEdge = parseFloat(mazeStyle.getPropertyValue("--edge"));
+  // Match the CSS cube's perspective relative to its size.
+  const perspectiveRatio = parseFloat(mazeStyle.perspective) / mazeEdge;
+  const activeFace = editingFaceCrop ? level.faces[selected] : null;
+  const sheets = activeFace ? [activeFace]
+    : showRemainder ? level.faces.slice(cubeLayer * cubeSides.length, (cubeLayer + 1) * cubeSides.length) : [];
+  if (sheets.length) {
+    const atDefaultZoom = overviewProjector(width, height, edge, edge * perspectiveRatio, 1);
+    const corners = sheets.flatMap(({ remainder }) => remainder.corners.map(atDefaultZoom));
+    const reachX = Math.max(...corners.map(({ x }) => Math.abs(x - width / 2)));
+    const reachY = Math.max(...corners.map(({ y }) => Math.abs(y - height / 2)));
+    edge *= Math.min(1, (width / 2 - 14) / reachX, (height / 2 - 14) / reachY);
+  }
+  if (faceCropDrag) edge = faceCropDrag.edge;
+  const projectPoint = overviewProjector(width, height, edge, edge * perspectiveRatio);
+  overviewFrame = { edge, projectPoint };
+  const low = -0.5;
+  const high = maxCoordinate + 0.5;
+  const origin = { x: low, y: low, z: low };
+  const axes = ["x", "y", "z"];
+  const line = (from, to) => {
+    context.moveTo(from.x, from.y);
+    context.lineTo(to.x, to.y);
+  };
+  drawRemainder(context, sheets, projectPoint);
+  if (activeFace) drawActiveCrop(context, projectPoint, activeFace, selected);
+
+  const floor = [origin, { ...origin, y: high }, { ...origin, y: high, z: high }, { ...origin, z: high }]
+    .map(projectPoint);
+  context.beginPath();
+  context.moveTo(floor[0].x, floor[0].y);
+  floor.slice(1).forEach((point) => context.lineTo(point.x, point.y));
+  context.closePath();
+  context.fillStyle = "#8bccba14";
+  context.fill();
+  context.beginPath();
+  for (let index = 1; index < boardSize; index++) {
+    const coord = low + index;
+    line(projectPoint({ ...origin, y: coord }), projectPoint({ ...origin, y: coord, z: high }));
+    line(projectPoint({ ...origin, z: coord }), projectPoint({ ...origin, z: coord, y: high }));
+  }
+  context.strokeStyle = "#9bcbc947";
+  context.lineWidth = 1;
+  context.stroke();
+
+  for (const axis of axes) {
+    const [cross, depth] = axes.filter((other) => other !== axis);
+    for (const a of [low, high]) {
+      for (const b of [low, high]) {
+        const from = { ...origin, [cross]: a, [depth]: b };
+        const start = projectPoint(from);
+        const end = projectPoint({ ...from, [axis]: high });
+        const far = start.depth + end.depth < 0;
+        context.beginPath();
+        line(start, end);
+        context.setLineDash(far ? [3, 4] : []);
+        context.strokeStyle = far ? "#a2c4c36b" : "#b2d4d1ac";
+        context.stroke();
+      }
+    }
+  }
+  context.setLineDash([]);
+  context.font = "700 11px system-ui";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  for (const axis of axes) {
+    const from = projectPoint(origin);
+    const to = projectPoint({ ...origin, [axis]: high });
+    const label = projectPoint({ ...origin, [axis]: high + 0.42 });
+    context.beginPath();
+    line(from, to);
+    context.strokeStyle = "#acd8cb";
+    context.stroke();
+    context.fillStyle = "#d6f4e8";
+    context.fillText(axis.toUpperCase(), label.x, label.y);
+  }
+
+  const route = trail.map(projectPoint);
+  const start = route[0];
+  const current = route.at(-1);
+
+  if (route.length > 1) {
+    context.beginPath();
+    context.moveTo(start.x, start.y);
+    route.slice(1).forEach((point) => context.lineTo(point.x, point.y));
+    context.lineCap = "round";
+    context.lineJoin = "round";
+    context.lineWidth = 5;
+    context.strokeStyle = "#122d33";
+    context.stroke();
+    context.lineWidth = 2.8;
+    context.strokeStyle = "#9df2c8";
+    context.stroke();
+  }
+  context.beginPath();
+  context.arc(start.x, start.y, 4, 0, Math.PI * 2);
+  context.strokeStyle = "#d0e5de";
+  context.lineWidth = 1.2;
+  context.stroke();
+  const goal = projectPoint(goalPosition());
+  context.save();
+  context.translate(goal.x, goal.y);
+  context.rotate(Math.PI / 4);
+  context.fillStyle = "#efb45e";
+  context.fillRect(-3.5, -3.5, 7, 7);
+  context.restore();
+  drawFaceProjections(context, projectPoint, current, width, height);
+  drawMovePreview(context, projectPoint, current);
+  const scale = Math.min(0.72, Math.max(0.39, current.scale * 0.5));
+  context.beginPath();
+  context.arc(current.x, current.y, 6 + 10 * scale, 0, Math.PI * 2);
+  context.fillStyle = "#122d33";
+  context.fill();
+  context.strokeStyle = "#80dcb4";
+  context.stroke();
+  drawPerson(context, current.x, current.y, scale);
+}
+
+function drawRemainder(context, sheets, projectPoint) {
+  for (const { remainder } of sheets) {
+    for (const wall of [false, true]) {
+      context.beginPath();
+      for (const tile of remainder.tiles) {
+        if (tile.wall !== wall) continue;
+        const [first, ...rest] = tile.corners.map(projectPoint);
+        context.moveTo(first.x, first.y);
+        for (const point of rest) context.lineTo(point.x, point.y);
+        context.closePath();
+      }
+      context.fillStyle = wall ? "#b4cccc62" : "#80afbd12";
+      context.fill();
+      context.lineWidth = 0.7;
+      context.strokeStyle = wall ? "#bad1cc62" : "#90bfca37";
+      context.stroke();
+    }
+  }
+}
+
+function drawActiveCrop(context, projectPoint, face, index) {
+  const side = cubeSides[index % cubeSides.length];
+  const rectangle = (v, h, top, right) => [[v, h], [v, right], [top, right], [top, h]]
+    .map(([row, col]) => projectPoint(faceSurfacePoint(side, row, col)));
+  function outline(points) {
+    context.beginPath();
+    context.moveTo(points[0].x, points[0].y);
+    for (const p of points.slice(1)) context.lineTo(p.x, p.y);
+    context.closePath();
+  }
+  context.save();
+  const cropOutline = rectangle(-.5, -.5, maxCoordinate + .5, maxCoordinate + .5);
+  outline(cropOutline);
+  context.fillStyle = "#58b99334";
+  context.fill();
+  for (let i = 0; i < boardSize; i++) {
+    for (let j = 0; j < boardSize; j++) {
+      outline(rectangle(i - .5, j - .5, i + .5, j + .5));
+      if (face.cells.has(locationKey(i, j))) {
+        context.fillStyle = "#a8bdbe9e";
+        context.fill();
+      }
+      context.strokeStyle = "#a4dac05c";
+      context.lineWidth = .8;
+      context.stroke();
+    }
+  }
+  outline(cropOutline);
+  context.strokeStyle = "#a9f3ca";
+  context.lineWidth = 2.2;
+  context.stroke();
+  outline(face.remainder.corners.map(projectPoint));
+  context.strokeStyle = "#b8d2daca";
+  context.lineWidth = 1;
+  context.stroke();
+  context.restore();
+}
+
+function drawFaceProjections(context, projectPoint, current, width, height) {
+  const position = trail.at(-1);
+  const projections = cubeSides.map((side, index) => ({
+    ...projectPoint({ ...position, [side.axis]: side.high ? maxCoordinate + 0.5 : -0.5 }),
+    name: side.name,
+    active: Boolean(level.faces[cubeLayer * cubeSides.length + index]),
+    selected: index === selected % cubeSides.length,
+  }));
+  projections.sort((a, b) => a.depth - b.depth);
+
+  context.save();
+  for (const end of projections) {
+    const color = end.selected ? "#c5efff" : end.active ? "#8ad7fa" : "#8ad7fa85";
+    context.strokeStyle = color;
+    context.lineWidth = end.selected ? 1.6 : 1.1;
+    context.setLineDash([4, 4]);
+    context.beginPath();
+    context.moveTo(current.x, current.y);
+    context.lineTo(end.x, end.y);
+    context.stroke();
+    context.setLineDash([]);
+    context.beginPath();
+    context.arc(end.x, end.y, end.selected ? 4.5 : 3.2, 0, Math.PI * 2);
+    context.fillStyle = "#18333d";
+    context.fill();
+    context.stroke();
+  }
+
+  context.font = "600 11px system-ui";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  const occupied = [current, ...projections];
+  for (const end of [...projections].reverse()) {
+    const angle = Math.atan2(end.y - current.y, end.x - current.x);
+    const offsets = [0, 1, -1, 2, -2, 3, -3, 4];
+    const candidates = [13, 22].flatMap((radius) => offsets.map((offset) => {
+      const bearing = angle + offset * Math.PI / 4;
+      return { x: end.x + Math.cos(bearing) * radius, y: end.y + Math.sin(bearing) * radius };
+    }));
+    const label = candidates.find(({ x, y }) => (
+      x >= 8 && x <= width - 8 && y >= 8 && y <= height - 8 &&
+      occupied.every((point) => Math.abs(point.x - x) >= 13 || Math.abs(point.y - y) >= 13)
+    ));
+    if (!label) continue;
+    occupied.push(label);
+    context.lineWidth = 3;
+    context.strokeStyle = "#193039";
+    context.strokeText(end.name, label.x, label.y);
+    context.fillStyle = end.selected ? "#e5f8ff" : "#aed6e7";
+    context.fillText(end.name, label.x, label.y);
+  }
+  context.restore();
+}
+
+function drawMovePreview(context, projectPoint, current) {
+  const hint = byId("move-preview");
+  if (editingFaceCrop) {
+    hint.dataset.tone = "";
+    hint.textContent = "拖动 " + sizeLabel(cardSize) + " 原图，让想选的部分移入绿色 " + sizeLabel(boardSize) + " 框。";
+    return;
+  }
+  const action = hoveredAction ?? focusedAction;
+  if (!action || answerPlayback || completed) {
+    hint.dataset.tone = "";
+    hint.textContent = "拖拽旋转、滚轮缩放。悬停方向按钮可预览下一格。";
+    return;
+  }
+  const { target, outside, blockers } = planMove(cameraMove(action));
+  const blocked = outside || blockers.size > 0;
+  const note = outside ? " · 已到边界"
+    : blockers.size ? " · " + [...blockers.keys()].map((index) => level.faces[index].name).join("、") + "挡路"
+    : " · 可通行";
+  hint.dataset.tone = blocked ? "error" : "good";
+  hint.textContent = actionLabels[action] + " " + point(target) + note;
+  const end = projectPoint(target);
+  const color = blocked ? "#ffab8e" : "#d4ffd8";
+  context.strokeStyle = color;
+  context.lineWidth = 1.8;
+  context.setLineDash([4, 3]);
+  context.beginPath();
+  context.moveTo(current.x, current.y);
+  context.lineTo(end.x, end.y);
+  context.stroke();
+  context.setLineDash([]);
+  context.beginPath();
+  context.arc(end.x, end.y, 12, 0, Math.PI * 2);
+  context.stroke();
+}
+
+function refresh() {
+  const current = trail.at(-1);
+  cubeFaces.forEach(({ index, button, canvas, shortcut, coords }) => {
+    drawMap(canvas, index);
+    const viewedFace = level.faces[index];
+    const [vertical, horizontal] = mapAxes[viewedFace.plane];
+    const { v, h } = project(current, viewedFace);
+    const label = vertical.toUpperCase() + v + " · " + horizontal.toUpperCase() + h;
+    coords.textContent = label;
+    shortcut.setAttribute("aria-label", "对准" + viewedFace.name + " " + viewedFace.plane + "，人物 " + label);
+    const isSelected = String(index === selected);
+    const isBlocked = String(impact?.has(index) ?? false);
+    for (const control of [button, shortcut]) {
+      control.setAttribute("aria-pressed", isSelected);
+      control.dataset.hit = isBlocked;
+    }
+  });
+  layerButtons.forEach((button, layer) => {
+    button.dataset.hit = String(impact ? [...impact.keys()].some((index) => Math.floor(index / cubeSides.length) === layer) : false);
+  });
+  netFaces.forEach(({ index, button, canvas }) => {
+    const face = level.faces[index];
+    drawMap(canvas, index);
+    button.setAttribute("aria-pressed", String(index === selected));
+    button.dataset.hit = String(impact?.has(index) ?? false);
+    button.setAttribute("aria-label", face.name + " " + face.plane + "，人物 " + pair(project(current, face)));
+  });
+  byId("coords").textContent = point(current);
+  byId("moves").textContent = trail.length - 1;
+  const position = "人物 " + point(current);
+  overviewCanvas.setAttribute("aria-label", position + "，三维轨迹 " + (trail.length - 1) + " 步，虚线连接六个面的投影点");
+  drawOverview();
+  const paused = answerPlayback === "paused";
+  padButtons.forEach((button) => { button.disabled = Boolean(answerPlayback) || completed || Boolean(faceCropDrag); });
+  byId("undo").disabled = Boolean(answerPlayback) || trail.length <= 1 || Boolean(faceCropDrag);
+  byId("replay").textContent = answerPlayback ? "停止解答" : "解答";
+  byId("answer-controls").hidden = !answerPlayback;
+  byId("answer-pause").textContent = paused ? "继续" : "暂停";
+  byId("answer-pause").disabled = completed;
+  byId("answer-prev").disabled = !paused || trail.length <= 1;
+  byId("answer-next").disabled = !paused || completed;
+}
+
+function makeMazeCards() {
+  const cells = Array.from({ length: baseBoardSize ** 2 }, (_, index) => [Math.floor(index / baseBoardSize), index % baseBoardSize]);
+  const patterns = difficulty === "hard" ? scatteredMazePatterns(cells) : clusteredMazePatterns(cells);
+  let seed = difficulties[difficulty].seed;
+  for (let last = patterns.length - 1; last > 0; last--) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const index = Math.floor(seed / 4294967296 * (last + 1));
+    [patterns[last], patterns[index]] = [patterns[index], patterns[last]];
+  }
+  const scaled = patterns.map(scaleMazePattern);
+  const edge = boardSize - 1;
+  return Array.from({ length: 50 }, (_, index) => {
+    const example = quadrantCrop((index * 3 + 1) % 4);
+    const sides = [0, 1].map((side) => {
+      const reference = cropOnSide(example, side);
+      return [0, 1, 2, 3].flatMap((quadrant) => {
+        const { row, col } = quadrantCrop(quadrant);
+        const sample = row === reference.row && col === reference.col;
+        const pattern = scaled[(index * 2 + side + (sample ? 0 : (quadrant + 1) * 23)) % scaled.length];
+        // Keep the hard obstacles separated where quadrants meet on a printed sheet.
+        const keepSeamsClear = difficulty === "hard" && !sample;
+        const flipRows = keepSeamsClear && pattern.some(([v]) => v === (row === 0 ? 0 : edge));
+        const flipColumns = keepSeamsClear && pattern.some(([, h]) => h === (col === 0 ? edge : 0));
+        const bottom = cardSize - row - boardSize;
+        return pattern.map(([v, h]) => [bottom + (flipRows ? edge - v : v), col + (flipColumns ? edge - h : h)]);
+      });
+    });
+    return { id: index + 1, sides, example };
+  });
+}
+
+function clusteredMazePatterns(cells) {
+  const middle = cells.filter(([v, h]) => v >= 2 && v <= 3 && h >= 2 && h <= 3);
+  const barriers = difficulty === "easy" ? [[]] : [
+    [[1, 2], [1, 3]],
+    [[4, 2], [4, 3]],
+    [[2, 1], [3, 1]],
+    [[2, 4], [3, 4]],
+  ];
+  const edge = baseBoardSize - 1;
+  const minimumCornerDistance = difficulty === "easy" ? 0 : 1;
+  const extraWalls = cells.filter((cell) => {
+    const [v, h] = cell;
+    const cornerDistance = Math.min(v, edge - v) + Math.min(h, edge - h);
+    return !middle.includes(cell) && cornerDistance > minimumCornerDistance;
+  });
+  // Offset barriers and vary the central gap while keeping the corner approaches open.
+  return middle.flatMap((_, gap) => {
+    const center = middle.filter((_, index) => index !== gap);
+    return barriers.flatMap((barrier) => extraWalls
+      .filter(([v, h]) => !barrier.some(([bv, bh]) => v === bv && h === bh))
+      .map((cell) => [...center, ...barrier, cell]));
+  });
+}
+
+function scatteredMazePatterns(cells) {
+  const edge = baseBoardSize - 1;
+  const candidates = cells.filter(([v, h]) => Math.min(v, edge - v) + Math.min(h, edge - h) > 1);
+  const anchors = cells.filter(([v, h]) => (v === 1 || v === edge - 1) && (h === 1 || h === edge - 1));
+  const patterns = [];
+
+  // Shared, separated anchor cells leave gaps when the twelve projections overlap.
+  function addWalls(start, walls, anchorCount, hasEdgeWall) {
+    if (walls.length === 5) {
+      if (anchorCount >= 3) patterns.push(walls);
+      return;
+    }
+    for (let index = start; index < candidates.length; index++) {
+      const cell = candidates[index];
+      const [v, h] = cell;
+      const onEdge = v === 0 || v === edge || h === 0 || h === edge;
+      if ((hasEdgeWall && onEdge) || walls.some(([wv, wh]) => Math.abs(v - wv) + Math.abs(h - wh) === 1)) continue;
+      addWalls(index + 1, [...walls, cell], anchorCount + Number(anchors.includes(cell)), hasEdgeWall || onEdge);
+    }
+  }
+
+  addWalls(0, [], 0, false);
+  return patterns;
+}
+
+function scaleMazePattern(pattern) {
+  const walls = new Set(pattern.map(([v, h]) => v * baseBoardSize + h));
+  const sourceCells = Array.from({ length: boardSize }, (_, i) => {
+    const numerator = (2 * i + 1) * baseBoardSize;
+    const first = Math.floor((numerator - 1) / (2 * boardSize));
+    const last = Math.floor(numerator / (2 * boardSize));
+    // Keep the wall layout intact at grid boundaries in the two higher tiers.
+    if (difficulty !== "easy") return [last];
+    return first === last ? [first] : [first, last];
+  });
+  const scaled = [];
+  for (let v = 0; v < boardSize; v++) {
+    for (let h = 0; h < boardSize; h++) {
+      // Easy mode keeps a boundary wall only when both neighboring cells are walls.
+      if (sourceCells[v].every((row) => sourceCells[h].every((col) => walls.has(row * baseBoardSize + col)))) {
+        scaled.push([v, h]);
+      }
+    }
+  }
+  return scaled;
+}
+
+function quadrantCrop(index) {
+  return { row: Math.floor(index / 2) * boardSize, col: index % 2 * boardSize };
+}
+
+function cropOnSide({ row, col }, side) {
+  return { row, col: side === 1 ? cropLimit - col : col };
+}
+
+function cutWalls(walls, placement, side) {
+  const { row, col } = cropOnSide(placement, side);
+  const bottom = cardSize - row - boardSize;
+  return walls
+    .filter(([v, h]) => v >= bottom && v < bottom + boardSize && h >= col && h < col + boardSize)
+    .map(([v, h]) => [v - bottom, h - col]);
+}
+
+function cropLabel(placement, side = 0) {
+  const { row, col } = cropOnSide(placement, side);
+  return "第 " + (row + 1) + "–" + (row + boardSize) + " 行 · 第 " + (col + 1) + "–" + (col + boardSize) + " 列";
+}
+
+function drawCrop(canvas, walls, placement, side) {
+  const width = 168;
+  const { context, cell } = drawMazeSurface(canvas, width, walls, "#809c98", { size: cardSize });
+  const { row, col } = cropOnSide(placement, side);
+  const x = col * cell;
+  const y = row * cell;
+  const size = boardSize * cell;
+  context.fillStyle = "#13252ba8";
+  context.fillRect(0, 0, width, y);
+  context.fillRect(0, y + size, width, width - y - size);
+  context.fillRect(0, y, x, size);
+  context.fillRect(x + size, y, width - x - size, size);
+  context.strokeStyle = "#a9f3ca";
+  context.lineWidth = 2.5;
+  context.strokeRect(x + 1.25, y + 1.25, size - 2.5, size - 2.5);
+}
+
+function drawCropExample() {
+  const card = mazeCards[0];
+  ["front", "back"].forEach((name, side) => {
+    drawCrop(byId("example-" + name), card.sides[side], card.example, side);
+    drawMazeSurface(byId("example-cut-" + name), 120, cutWalls(card.sides[side], card.example, side), "#809c98");
+    byId("example-" + name + "-caption").textContent =
+      (side === 0 ? "#01 正面" : "#01 背面") + " · " + cropLabel(card.example, side);
+  });
+}
+
+function currentPlacement() {
+  return pendingCard ?? placements[focusedSlot];
+}
+
+function setCrop(row, col) {
+  const current = currentPlacement();
+  if (!current) return;
+  const cropped = {
+    id: current.id,
+    row: Math.max(0, Math.min(cropLimit, row)),
+    col: Math.max(0, Math.min(cropLimit, col)),
+  };
+  if (cropped.row === current.row && cropped.col === current.col) return;
+  if (pendingCard) pendingCard = cropped;
+  else placements[focusedSlot] = cropped;
+  refreshPlacement();
+}
+
+function bindCrop(canvas, side) {
+  let drag;
+  const gridCell = (event) => {
+    const bounds = canvas.getBoundingClientRect();
+    return {
+      row: Math.floor((event.clientY - bounds.top) * cardSize / bounds.height),
+      col: Math.floor((event.clientX - bounds.left) * cardSize / bounds.width),
+    };
+  };
+  const update = (row, col) => setCrop(row, side === 1 ? cropLimit - col : col);
+  canvas.addEventListener("pointerdown", (event) => {
+    const current = currentPlacement();
+    if (!current || event.button !== 0 || drag) return;
+    stopSetupDemo();
+    const cell = gridCell(event);
+    const crop = cropOnSide(current, side);
+    const row = cell.row - crop.row;
+    const col = cell.col - crop.col;
+    const grabbed = row >= 0 && row < boardSize && col >= 0 && col < boardSize;
+    const center = Math.floor((boardSize - 1) / 2);
+    drag = { id: event.pointerId, size: cardSize, row: grabbed ? row : center, col: grabbed ? col : center };
+    canvas.setPointerCapture(event.pointerId);
+    update(cell.row - drag.row, cell.col - drag.col);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (drag?.id !== event.pointerId || drag.size !== cardSize) return;
+    const cell = gridCell(event);
+    update(cell.row - drag.row, cell.col - drag.col);
+  });
+  for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    canvas.addEventListener(name, (event) => {
+      if (drag?.id === event.pointerId) drag = null;
+    });
+  }
+}
+
+function cardLabel(id) {
+  return "#" + String(id).padStart(2, "0");
+}
+
+function buildOnsiteSetup() {
+  const library = byId("card-library");
+  for (const card of mazeCards) {
+    const button = node("button", "maze-card");
+    button.type = "button";
+    button.dataset.card = String(card.id);
+    const heading = node("span", "card-heading");
+    const placed = node("small");
+    heading.append(node("strong", "", cardLabel(card.id)), placed);
+    const previews = node("span", "card-maps");
+    previews.setAttribute("aria-hidden", "true");
+    const canvases = [node("canvas"), node("canvas")];
+    previews.append(...canvases);
+    button.append(heading, previews);
+    button.addEventListener("click", () => {
+      stopSetupDemo();
+      const attached = placements.find((placement) => placement?.id === card.id);
+      const center = Math.floor(cropLimit / 2);
+      pendingCard = pendingCard?.id === card.id ? null
+        : { ...(attached ?? { id: card.id, row: center, col: center }) };
+      refreshPlacement(pendingCard ? "已选 " + cardLabel(card.id) + "。先框出 " + sizeLabel(boardSize) + "，再点击要贴的面位。" : "点一张图，再选取要贴的区域。");
+    });
+    cardControls.push({ button, placed, canvases, id: card.id });
+    library.append(button);
+  }
+
+  const net = byId("placement-net");
+  cubeSides.forEach((side, index) => {
+    const slot = netSlots[index];
+    const button = node("button", "placement-face");
+    button.type = "button";
+    button.style.gridColumn = String(slot.col);
+    button.style.gridRow = String(slot.row);
+    const label = node("small");
+    button.append(node("strong", "", side.name + "面"), label);
+    button.addEventListener("click", () => {
+      stopSetupDemo();
+      placeCard(index);
+    });
+    placementControls.push({ button, label });
+    net.append(button);
+  });
+  for (const id of ["crop-row", "crop-col"]) {
+    const select = byId(id);
+    select.addEventListener("change", () => {
+      stopSetupDemo();
+      setCrop(Number(byId("crop-row").value), Number(byId("crop-col").value));
+    });
+  }
+  bindCrop(byId("card-front"), 0);
+  bindCrop(byId("card-back"), 1);
+  refreshSetupControls();
+}
+
+function refreshSetupControls() {
+  const face = sizeLabel(boardSize);
+  const original = sizeLabel(cardSize);
+  const label = difficulties[difficulty].label;
+  byId("size-intro").textContent = "从 " + original + " 双面图裁出 " + face + "，贴齐立方体后挑战内外十二面。";
+  byId("size-example-title").textContent = label + "例题 · 从 " + original + " 图裁出 " + face;
+  byId("size-example-placement").textContent = "裁出的两张 " + face + " 图贴到前外和前内";
+  byId("size-library-title").textContent = label + " · " + original + " 双面迷宫图";
+  byId("size-library-help").textContent = "从 50 张中选图，裁出一块 " + face + "，再点面位贴上。缩略图左为正面，右为背面。";
+  byId("size-placement-help").textContent = "每面贴一块 " + face + "。正面朝外，背面朝内。";
+  byId("size-front-label").textContent = "正面 · " + original;
+  byId("size-back-label").textContent = "背面 · " + original;
+  for (const id of ["crop-row", "crop-col"]) {
+    const select = byId(id);
+    select.replaceChildren();
+    for (let i = 0; i <= cropLimit; i++) {
+      const option = node("option", "", String(i + 1));
+      option.value = String(i);
+      select.append(option);
+    }
+  }
+  for (const { id, canvases } of cardControls) {
+    const card = mazeCards[id - 1];
+    canvases.forEach((canvas, side) => drawMazeSurface(canvas, cardSize * 6, card.sides[side], "#809c98", { size: cardSize }));
+  }
+  drawCropExample();
+}
+
+function changeBoardSize(nextSize) {
+  if (!Number.isInteger(nextSize) || nextSize < baseBoardSize || nextSize > maxBoardSize || nextSize === boardSize) return;
+  const draft = pendingCard;
+  const ratio = nextSize / boardSize;
+  const resizeCrop = (placement) => placement && {
+    id: placement.id,
+    row: Math.round(placement.row * ratio),
+    col: Math.round(placement.col * ratio),
+  };
+  openOnsiteSetup();
+  boardSize = nextSize;
+  cardSize = nextSize * 2;
+  cropLimit = cardSize - boardSize;
+  maxCoordinate = boardSize - 1;
+  mazeCards = makeMazeCards();
+  placements.forEach((placement, i) => { placements[i] = resizeCrop(placement); });
+  pendingCard = resizeCrop(draft);
+  refreshSetupControls();
+  refreshPlacement("立方体每面已调为 " + sizeLabel(boardSize) + "，双面原图已扩大为 " + sizeLabel(cardSize) + "。");
+}
+
+function changeDifficulty(nextDifficulty) {
+  if (!Object.hasOwn(difficulties, nextDifficulty) || nextDifficulty === difficulty) return;
+  openOnsiteSetup();
+  difficulty = nextDifficulty;
+  mazeCards = makeMazeCards();
+  placements.fill(null);
+  focusedSlot = 0;
+  byId("card-library").scrollTop = 0;
+  refreshSetupControls();
+  refreshPlacement("已切换到" + difficulties[difficulty].label + "。请重新选图、贴面，或载入本档例题。");
+}
+
+function refreshPlacement(message = "", tone = "") {
+  const filled = placements.filter(Boolean).length;
+  byId("placement-heading").textContent = "已贴 " + filled + " / 6 面";
+  byId("start-onsite").disabled = filled !== cubeSides.length;
+  byId("remove-card").disabled = placements[focusedSlot] === null;
+  cardControls.forEach(({ button, placed, id }) => {
+    const slot = placements.findIndex((placement) => placement?.id === id);
+    const name = slot < 0 ? "" : cubeSides[slot].name + "面";
+    button.dataset.used = String(slot >= 0);
+    button.setAttribute("aria-pressed", String(id === pendingCard?.id));
+    button.setAttribute("aria-label", cardLabel(id) + " " + sizeLabel(cardSize) + " 双面迷宫图" + (name ? "，已贴" + name : ""));
+    placed.textContent = name;
+  });
+  placementControls.forEach(({ button, label }, index) => {
+    const placement = placements[index];
+    button.dataset.filled = String(placement !== null);
+    button.setAttribute("aria-pressed", String(index === focusedSlot));
+    label.textContent = placement ? cardLabel(placement.id) : "空面";
+    button.title = placement ? cropLabel(placement) : "";
+  });
+
+  const preview = currentPlacement();
+  byId("placement-preview").hidden = preview === null;
+  if (preview) {
+    const card = mazeCards[preview.id - 1];
+    byId("preview-card-name").textContent = cardLabel(preview.id) + " · " + cropLabel(preview);
+    byId("crop-row").value = String(preview.row);
+    byId("crop-col").value = String(preview.col);
+    drawCrop(byId("card-front"), card.sides[0], preview, 0);
+    drawCrop(byId("card-back"), card.sides[1], preview, 1);
+  }
+  const info = byId("onsite-status");
+  info.dataset.tone = tone;
+  info.textContent = message || (pendingCard ? "选好裁切框后，点击要贴的面位。" : "可以继续调整当前面上的裁切区域。");
+}
+
+function placeCard(slot) {
+  focusedSlot = slot;
+  const name = cubeSides[slot].name + "面";
+  if (pendingCard === null) {
+    const message = placements[slot]
+      ? "已选中" + name + "。拖动绿框可调整裁切，或选另一张图来替换。"
+      : "已选中" + name + "。选一张图并裁好，再点此面贴上。";
+    refreshPlacement(message);
+    return;
+  }
+
+  const placement = pendingCard;
+  const previousSlot = placements.findIndex((item) => item?.id === placement.id);
+  if (previousSlot >= 0 && previousSlot !== slot) placements[previousSlot] = placements[slot];
+  placements[slot] = placement;
+  pendingCard = null;
+  refreshPlacement(cardLabel(placement.id) + " 的 " + sizeLabel(boardSize) + " 区域已贴到" + name + "。");
+}
+
+function openOnsiteSetup() {
+  if (faceCropDrag) finishFaceCrop(false);
+  editingFaceCrop = false;
+  updateFaceCropControls();
+  stopSetupDemo();
+  stopPlayback();
+  mode = "setup";
+  if (!cardControls.length) buildOnsiteSetup();
+  pendingCard = null;
+  updateMode();
+  refreshPlacement("选一张 " + sizeLabel(cardSize) + " 图，框出一块 " + sizeLabel(boardSize) + "，再点面位贴上。");
+}
+
+function updateMode() {
+  byId("onsite-setup").hidden = mode !== "setup";
+  byId("game-layout").hidden = mode === "setup";
+  byId("edit-placement").hidden = mode !== "onsite";
+}
+
+function createOnsiteFaces() {
+  return [0, 1].flatMap((inside) => placements.map((placement, slot) =>
+    createOnsiteFace(slot + inside * cubeSides.length, placement),
+  ));
+}
+
+function createOnsiteFace(index, placement) {
+  const side = cubeSides[index % cubeSides.length];
+  const inside = Number(index >= cubeSides.length);
+  const card = mazeCards[placement.id - 1];
+  const { rows, columns } = faceMirroring(index);
+  const orient = ([v, h]) => [rows ? maxCoordinate - v : v, columns ? maxCoordinate - h : h];
+  const walls = cutWalls(card.sides[inside], placement, inside).map(orient);
+  const remainder = buildRemainder(side, card.sides[inside], cropOnSide(placement, inside), orient);
+  return { name: side.name + (inside ? "内" : "外"), plane: side.plane, cardId: card.id, walls, remainder };
+}
+
+function faceSurfacePoint(side, row, col) {
+  const [vertical, horizontal] = mapAxes[side.plane];
+  return { [side.axis]: side.high ? maxCoordinate + 0.5 : -0.5, [vertical]: row, [horizontal]: col };
+}
+
+function buildRemainder(side, walls, crop, orient) {
+  const bottom = cardSize - crop.row - boardSize;
+  const at = (v, h) => {
+    const [row, col] = orient([v - bottom, h - crop.col]);
+    return faceSurfacePoint(side, row, col);
+  };
+  const rectangle = (v, h, highV, highH) => [at(v, h), at(v, highH), at(highV, highH), at(highV, h)];
+  const blocked = new Set(walls.map(([v, h]) => v * cardSize + h));
+  const tiles = [];
+  for (let v = 0; v < cardSize; v++) {
+    for (let h = 0; h < cardSize; h++) {
+      if (v >= bottom && v < bottom + boardSize && h >= crop.col && h < crop.col + boardSize) continue;
+      tiles.push({
+        wall: blocked.has(v * cardSize + h),
+        corners: rectangle(v - .5, h - .5, v + .5, h + .5),
+      });
+    }
+  }
+  return { tiles, corners: rectangle(-.5, -.5, cardSize - .5, cardSize - .5) };
+}
+
+function setWallCells(faces) {
+  faces.forEach((face) => {
+    face.cells = new Set(face.walls.map(([v, h]) => locationKey(v, h)));
+  });
+}
+
+function solveMaze(faces) {
+  const start = { x: 0, y: 0, z: 0 };
+  const queue = [{ position: start, route: "" }];
+  const visited = new Set([point(start)]);
+  for (let index = 0; index < queue.length; index++) {
+    const { position, route } = queue[index];
+    if (reachedGoal(position)) return route;
+    for (const [key, movement] of Object.entries(direction)) {
+      const next = moveTarget(position, movement);
+      const coord = next[movement.axis];
+      if (coord < 0 || coord > maxCoordinate) continue;
+      const id = point(next);
+      if (visited.has(id) || faces.some((face) => blockedProjection(face, next, movement.axis))) continue;
+      visited.add(id);
+      queue.push({ position: next, route: route + key });
+    }
+  }
+  return null;
+}
+
+function facesAtWall(faces, position) {
+  return faces.filter((face) => {
+    const { v, h } = project(position, face);
+    return face.cells.has(locationKey(v, h));
+  });
+}
+
+function endpointProblem(faces) {
+  for (const [label, coordinate] of [["起点", 0], ["终点", maxCoordinate]]) {
+    const blocked = facesAtWall(faces, { x: coordinate, y: coordinate, z: coordinate });
+    if (blocked.length) return label + "被" + blocked.map((face) => face.name).join("、") + "的墙格挡住。";
+  }
+  return "";
+}
+
+function startOnsite() {
+  if (placements.some((id) => id === null)) return;
+  const faces = createOnsiteFaces();
+  setWallCells(faces);
+  const problem = endpointProblem(faces);
+  if (problem) {
+    refreshPlacement(problem + "请调整对应面的裁切位置。", "error");
+    return;
+  }
+  const route = solveMaze(faces);
+  if (route === null) {
+    refreshPlacement("这套贴法无法到达终点。换一张图或调整面位后再试。", "error");
+    return;
+  }
+  mode = "onsite";
+  startLevel({
+    title: difficulties[difficulty].label + " · 现场配图挑战",
+    brief: "六块双面 " + sizeLabel(boardSize) + " 迷宫已贴齐。按本次裁切与布置从起点走到终点。",
+    faces,
+    route,
+  });
+  return true;
+}
+
+function stopSetupDemo() {
+  clearTimeout(setupDemoTimer);
+  setupDemo = null;
+  byId("auto-demo").textContent = "自动演示";
+}
+
+function runSetupDemo() {
+  openOnsiteSetup();
+  placements.fill(null);
+  byId("card-library").scrollTop = 0;
+  byId("auto-demo").textContent = "停止演示";
+  refreshPlacement("演示从 " + sizeLabel(cardSize) + " 原图开始，逐面选图、移动裁切框并贴上。");
+  const center = Math.floor(cropLimit / 2);
+  const actions = [];
+  cubeSides.forEach((side, slot) => {
+    const card = mazeCards[slot];
+    actions.push([slot === 0 ? 650 : 240, () => {
+      focusedSlot = slot;
+      pendingCard = { id: card.id, row: center, col: center };
+      refreshPlacement("选中 " + cardLabel(card.id) + "，准备贴到" + side.name + "面。");
+    }]);
+    for (const portion of slot === 0 ? [1 / 3, 2 / 3, 1] : [1]) {
+      actions.push([slot === 0 ? 390 : 320, () => {
+        const toward = (value) => Math.round(center + (value - center) * portion);
+        setCrop(toward(card.example.row), toward(card.example.col));
+      }]);
+    }
+    actions.push([slot === 0 ? 620 : 370, () => placeCard(slot)]);
+  });
+  actions.push([700, () => {
+    stopSetupDemo();
+    if (startOnsite()) replay();
+  }]);
+  setupDemo = actions;
+  function schedule(index) {
+    if (setupDemo !== actions || index === actions.length) return;
+    const [delay, action] = actions[index];
+    setupDemoTimer = setTimeout(() => {
+      if (setupDemo !== actions) return;
+      action();
+      schedule(index + 1);
+    }, delay);
+  }
+  schedule(0);
+}
+
+function paintCamera() {
+  const { yaw, pitch, zoom } = camera;
+  cubeModel.style.transform = "scale3d(" + zoom + ", " + zoom + ", " + zoom +
+    ") rotateX(" + pitch + "deg) rotateY(" + yaw + "deg)";
+  const zoomLabel = Math.round(zoom * 100) + "%";
+  byId("cube-zoom").textContent = zoomLabel;
+  byId("overview-zoom").textContent = zoomLabel;
+  drawOverview();
+}
+
+function resetCamera() {
+  if (faceCropDrag) finishFaceCrop(false);
+  Object.assign(camera, defaultCamera);
+  if (editingFaceCrop) aimAtFace(selected);
+  else paintCamera();
+}
+
+function aimAtFace(index) {
+  const side = cubeSides[index % cubeSides.length];
+  camera.yaw = cubeLayer === 0 ? side.yaw : side.yaw + 180;
+  camera.pitch = cubeLayer === 0 ? side.pitch : -side.pitch;
+  paintCamera();
+}
+
+function selectFace(index, aim = false) {
+  if (faceCropDrag) finishFaceCrop(false);
+  const layer = Math.floor(index / cubeSides.length);
+  selected = index;
+  if (layer !== cubeLayer) {
+    cubeLayer = layer;
+    buildCube();
+    aim = true;
+  }
+  if (aim || editingFaceCrop) aimAtFace(index);
+  updateFaceCropControls();
+  refresh();
+}
+
+function buildCube() {
+  const picker = byId("face-picker");
+  cubeModel.replaceChildren();
+  picker.replaceChildren();
+  cubeFaces = [];
+  cubeStage.dataset.layer = String(cubeLayer);
+  layerButtons.forEach((button, layer) => {
+    button.setAttribute("aria-pressed", String(layer === cubeLayer));
+    button.disabled = layer * cubeSides.length >= level.faces.length;
+  });
+  cubeSides.forEach(({ name, turn }, slot) => {
+    const index = cubeLayer * cubeSides.length + slot;
+    const face = level.faces[index];
+    if (!face) {
+      const surface = node("div", "cube-face is-inactive");
+      surface.style.setProperty("--face-turn", turn);
+      surface.append(node("span", "", name + (cubeLayer === 0 ? "外" : "内") + " · 未启用"));
+      surface.setAttribute("aria-hidden", "true");
+      cubeModel.append(surface);
+      return;
+    }
+    const button = node("button", "cube-face");
+    button.type = "button";
+    button.tabIndex = -1;
+    button.style.setProperty("--face-turn", turn);
+    button.setAttribute("aria-label", "查看" + face.name);
+    const canvas = node("canvas");
+    canvas.setAttribute("aria-hidden", "true");
+    button.append(canvas, node("span", "", face.name + " · " + face.plane));
+    button.addEventListener("click", () => selectFace(index));
+    cubeModel.append(button);
+
+    const shortcut = node("button", "face-jump", face.name + " · " + face.plane);
+    const coords = node("small");
+    shortcut.type = "button";
+    shortcut.append(coords);
+    shortcut.addEventListener("click", () => selectFace(index, true));
+    picker.append(shortcut);
+    cubeFaces.push({ index, button, canvas, shortcut, coords });
+  });
+}
+
+function syncNetSide(side) {
+  netSide = side;
+  netSides.forEach((surface, index) => {
+    surface.inert = index !== side;
+    surface.setAttribute("aria-hidden", String(index !== side));
+    netButtons[index].setAttribute("aria-pressed", String(index === side));
+  });
+  const active = Math.min(cubeSides.length, Math.max(0, level.faces.length - side * cubeSides.length));
+  const label = side === 0 ? "正面 · 外侧" : "背面 · 内侧";
+  byId("net-description").textContent = label + (active ? " · " + active + "/6 面启用" : " · 本关未启用");
+}
+
+function buildNet() {
+  netFaces = [];
+  netSides.forEach((surface, side) => {
+    surface.replaceChildren();
+    netSlots.forEach(({ row, col, turn }, slot) => {
+      const index = side * cubeSides.length + slot;
+      const face = level.faces[index];
+      const tile = face ? node("button", "net-face") : node("div", "net-face is-inactive");
+      tile.style.gridRow = String(row);
+      // Mirror positions on the back so each inner face sits behind its outer face.
+      tile.style.gridColumn = String(side === 0 ? col : 4 - col);
+      if (face) {
+        const canvas = node("canvas");
+        canvas.setAttribute("aria-hidden", "true");
+        canvas.style.setProperty("--net-turn", (side === 0 ? turn : -turn) + "deg");
+        tile.type = "button";
+        const label = face.cardId ? face.name + " " + cardLabel(face.cardId) : face.name;
+        tile.append(node("span", "", label), canvas);
+        tile.addEventListener("click", () => selectFace(index, true));
+        netFaces.push({ index, button: tile, canvas });
+      } else {
+        const name = cubeSides[slot].name + (side === 0 ? "外" : "内");
+        tile.append(node("span", "", name), node("small", "", "未启用"));
+      }
+      surface.append(tile);
+    });
+  });
+  syncNetSide(netSide);
+}
+
+function paintNet(angle) {
+  netAngle = angle;
+  netSheet.style.transform = "rotateY(" + angle + "deg)";
+  const halfTurn = Math.round(angle / 180);
+  const side = (halfTurn % 2 + 2) % 2;
+  if (side !== netSide) syncNetSide(side);
+}
+
+function bindNet() {
+  let drag = null;
+  let ignoreClick = false;
+
+  netStage.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || !event.isPrimary || drag) return;
+    ignoreClick = false;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, angle: netAngle, moved: false };
+  });
+  netStage.addEventListener("pointermove", (event) => {
+    if (drag?.id !== event.pointerId) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.moved) {
+      if (Math.abs(dx) < 5 || Math.abs(dx) < Math.abs(dy)) return;
+      drag.moved = true;
+      netStage.dataset.dragging = "true";
+      netStage.setPointerCapture(event.pointerId);
+    }
+    const rotation = Math.max(-180, Math.min(180, dx * 1.4));
+    paintNet(drag.angle + rotation);
+  });
+  netStage.addEventListener("pointerleave", (event) => {
+    if (drag?.id === event.pointerId && !drag.moved) drag = null;
+  });
+  function finishDrag(event) {
+    if (drag?.id !== event.pointerId) return;
+    if (event.type === "lostpointercapture" && event.target !== netStage) return;
+    const dx = event.clientX - drag.x;
+    const flip = event.type === "pointerup" && drag.moved && Math.abs(dx) >= 32;
+    const angle = drag.angle + (flip ? Math.sign(dx) * 180 : 0);
+    ignoreClick = drag.moved;
+    drag = null;
+    netStage.dataset.dragging = "false";
+    paintNet(angle);
+  }
+  for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    netStage.addEventListener(event, finishDrag);
+  }
+  netStage.addEventListener("click", (event) => {
+    if (!ignoreClick || event.detail === 0) return;
+    ignoreClick = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
+  netButtons.forEach((button, side) => button.addEventListener("click", () => {
+    if (side !== netSide) paintNet(netAngle + 180);
+  }));
+}
+
+function updateFaceCropControls() {
+  byId("face-crop-tools").hidden = !editingFaceCrop;
+  byId("edit-face-crop").setAttribute("aria-pressed", String(editingFaceCrop));
+  byId("edit-face-crop").textContent = editingFaceCrop ? "完成调整" : "调整裁切";
+  overviewStage.dataset.crop = String(editingFaceCrop);
+  if (!editingFaceCrop) return;
+  byId("crop-face").value = String(selected);
+  const placement = faceCropDrag?.candidate ?? placements[selected % cubeSides.length];
+  byId("live-crop-position").textContent =
+    cardLabel(placement.id) + " · " + cropLabel(placement, Number(selected >= cubeSides.length));
+}
+
+function faceScreenToGrid(index, projectPoint, bounds) {
+  const side = cubeSides[index % cubeSides.length];
+  const [origin, alongRow, alongColumn] = [[0, 0], [1, 0], [0, 1]]
+    .map(([v, h]) => projectPoint(faceSurfacePoint(side, v, h)));
+  return (event) => {
+    const sx = (event.clientX - bounds.left) * overviewStage.clientWidth / bounds.width;
+    const sy = (event.clientY - bounds.top) * overviewStage.clientHeight / bounds.height;
+    // Undo the perspective divide before solving for the two grid axes.
+    const dx = (p) => (p.x - sx) / p.scale;
+    const dy = (p) => (p.y - sy) / p.scale;
+    const ox = dx(origin), oy = dy(origin);
+    const rx = dx(alongRow) - ox, ry = dy(alongRow) - oy;
+    const cx = dx(alongColumn) - ox, cy = dy(alongColumn) - oy;
+    const determinant = rx * cy - ry * cx;
+    if (Math.abs(determinant) < 1e-6) return null;
+    return { v: (cx * oy - ox * cy) / determinant, h: (ox * ry - rx * oy) / determinant };
+  };
+}
+
+function previewFaceCrop(event) {
+  const drag = faceCropDrag;
+  if (drag?.id !== event.pointerId) return;
+  const cell = drag.toGrid(event);
+  if (!cell) return;
+  const { rows, columns } = faceMirroring(drag.index);
+  const printDx = (cell.h - drag.start.h) * (columns ? -1 : 1);
+  const printDy = (cell.v - drag.start.v) * (rows ? 1 : -1);
+  const viewCrop = cropOnSide(drag.original, drag.inside);
+  const row = Math.max(0, Math.min(cropLimit, viewCrop.row - Math.round(printDy)));
+  const col = Math.max(0, Math.min(cropLimit, viewCrop.col - Math.round(printDx)));
+  const candidate = { id: drag.original.id, ...cropOnSide({ row, col }, drag.inside) };
+  if (candidate.row === drag.candidate.row && candidate.col === drag.candidate.col) return;
+  drag.candidate = candidate;
+  const pair = [drag.slot, drag.slot + cubeSides.length];
+  const faces = drag.faces.slice();
+  for (const index of pair) faces[index] = createOnsiteFace(index, candidate);
+  setWallCells(pair.map((index) => faces[index]));
+  level.faces = faces;
+  updateFaceCropControls();
+  refresh();
+}
+
+function finishFaceCrop(commit) {
+  const drag = faceCropDrag;
+  if (!drag) return;
+  faceCropDrag = null;
+  overviewStage.dataset.cropDrag = "false";
+  const changed = drag.original.row !== drag.candidate.row || drag.original.col !== drag.candidate.col;
+  if (!commit || !changed) {
+    level.faces = drag.faces;
+  } else {
+    const problem = endpointProblem(level.faces);
+    const route = problem ? null : solveMaze(level.faces);
+    if (route === null) {
+      level.faces = drag.faces;
+      status((problem || "这次裁切无法到达终点。") + "已恢复原裁切。", "error");
+    } else {
+      placements[drag.slot] = drag.candidate;
+      level.route = route;
+      updateAnswer();
+      const restart = trail.some((position) => facesAtWall(level.faces, position).length);
+      if (restart) resetRun();
+      else impact = null;
+      status("已更新裁切和解答。" + (restart ? "原轨迹碰到了新墙格，人物已回到起点。" : ""), "good");
+    }
+  }
+  updateFaceCropControls();
+  refresh();
+}
+
+function bindFaceCrop() {
+  const selector = byId("crop-face");
+  selector.replaceChildren();
+  for (const inside of [0, 1]) {
+    cubeSides.forEach((side, slot) => {
+      const option = node("option", "", side.name + (inside ? "内" : "外"));
+      option.value = String(slot + inside * cubeSides.length);
+      selector.append(option);
+    });
+  }
+  selector.addEventListener("change", () => selectFace(Number(selector.value), true));
+  byId("edit-face-crop").addEventListener("click", () => {
+    if (faceCropDrag) finishFaceCrop(false);
+    editingFaceCrop = !editingFaceCrop;
+    if (editingFaceCrop) {
+      if (answerPlayback) {
+        stopPlayback();
+        status("解答已停在第 " + (trail.length - 1) + " 步，可以调整裁切。");
+      }
+      aimAtFace(selected);
+    }
+    updateFaceCropControls();
+    refresh();
+  });
+  overviewStage.addEventListener("pointerdown", (event) => {
+    if (!editingFaceCrop || !overviewFrame || event.button !== 0 || !event.isPrimary || faceCropDrag) return;
+    const bounds = overviewStage.getBoundingClientRect();
+    const toGrid = faceScreenToGrid(selected, overviewFrame.projectPoint, bounds);
+    const start = toGrid(event);
+    if (!start) return;
+    const face = level.faces[selected];
+    const corners = face.remainder.corners.map((corner) => project(corner, face));
+    if (["v", "h"].some((axis) => {
+      const range = corners.map((corner) => corner[axis]);
+      return start[axis] < Math.min(...range) || start[axis] > Math.max(...range);
+    })) return;
+    const slot = selected % cubeSides.length;
+    const original = placements[slot];
+    if (answerPlayback) {
+      stopPlayback();
+      status("解答已停在第 " + (trail.length - 1) + " 步。");
+    }
+    faceCropDrag = {
+      id: event.pointerId, index: selected, slot, inside: Number(selected >= cubeSides.length),
+      original, candidate: original, faces: level.faces, edge: overviewFrame.edge, toGrid, start,
+    };
+    overviewStage.dataset.cropDrag = "true";
+    overviewStage.setPointerCapture(event.pointerId);
+    refresh();
+  });
+  overviewStage.addEventListener("pointermove", previewFaceCrop);
+  for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    overviewStage.addEventListener(name, (event) => {
+      if (faceCropDrag?.id !== event.pointerId) return;
+      if (name === "pointerup") previewFaceCrop(event);
+      finishFaceCrop(name === "pointerup");
+    });
+  }
+}
+
+function bindCamera(stage) {
+  let drag = null;
+  let ignorePointerClick = false;
+
+  function finishDrag(event) {
+    if (drag?.id !== event.pointerId) return;
+    ignorePointerClick = drag.moved;
+    drag = null;
+    stage.dataset.dragging = "false";
+  }
+
+  stage.addEventListener("pointerdown", (event) => {
+    if (faceCropDrag || (stage === overviewStage && editingFaceCrop)) return;
+    if (event.button !== 0 || !event.isPrimary || drag) return;
+    ignorePointerClick = false;
+    drag = {
+      id: event.pointerId, x: event.clientX, y: event.clientY,
+      yaw: camera.yaw, pitch: camera.pitch, moved: false,
+    };
+    event.target.setPointerCapture(event.pointerId);
+  });
+  stage.addEventListener("pointermove", (event) => {
+    if (drag?.id !== event.pointerId) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+    drag.moved = true;
+    stage.dataset.dragging = "true";
+    camera.yaw = (drag.yaw + dx * 0.7) % 360;
+    camera.pitch = (drag.pitch - dy * 0.7) % 360;
+    paintCamera();
+  });
+  for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    stage.addEventListener(event, finishDrag);
+  }
+  stage.addEventListener("click", (event) => {
+    if (!ignorePointerClick || event.detail === 0) return;
+    ignorePointerClick = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
+  stage.addEventListener("wheel", (event) => {
+    if (event.deltaY === 0) return;
+    event.preventDefault();
+    if (faceCropDrag) return;
+    const factor = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1;
+    const delta = Math.min(220, Math.max(-220, event.deltaY * factor));
+    camera.zoom = Math.min(1.8, Math.max(0.65, camera.zoom * Math.exp(-delta * 0.002)));
+    paintCamera();
+  }, { passive: false });
+}
+
+bindCamera(cubeStage);
+bindCamera(overviewStage);
+bindFaceCrop();
+bindNet();
+layerButtons.forEach((button, layer) => button.addEventListener("click", () => {
+  if (layer !== cubeLayer) selectFace(layer * cubeSides.length);
+}));
+byId("cube-reset").addEventListener("click", () => selectFace(selected, true));
+byId("camera-reset").addEventListener("click", resetCamera);
+byId("overview-reset").addEventListener("click", resetCamera);
+const viewResize = new ResizeObserver(drawOverview);
+viewResize.observe(overviewStage);
+viewResize.observe(cubeStage);
+
+function groupRoute(route) {
+  return (route.match(/(.)\1*/g) || []).map((run) =>
+    direction[run[0]].label + (run.length === 1 ? "" : " × " + run.length));
+}
+
+function startLevel(config) {
+  level = config;
+  selected = 0;
+  cubeLayer = 0;
+  hoveredAction = null;
+  focusedAction = null;
+  resetRun();
+  updateMode();
+  byId("level-title").textContent = level.title;
+  byId("brief").textContent = level.brief;
+  byId("atlas-description").textContent = "内外 12 面 · 每面 " + sizeLabel(boardSize);
+  byId("answer").open = false;
+  updateAnswer();
+  buildCube();
+  buildNet();
+  resetCamera();
+  refresh();
+}
+
+function updateAnswer() {
+  byId("answer-text").textContent = level.route.length + " 步最短路线。手动跟走时，先点三维总览的「视角复位」。";
+  byId("route").replaceChildren(...groupRoute(level.route).map((group) => node("span", "", group)));
+}
+
+function markCompleted(verified, moved) {
+  completed = true;
+  if (verified) {
+    clearTimeout(timer);
+    answerPlayback = "paused";
+    status("答案验证通过 · " + moved + " 步，" + level.faces.length + " 面全程无碰撞。", "good");
+    return;
+  }
+  stopPlayback();
+  status("通关 · " + moved + " 步，人物抵达 " + point(goalPosition()) + "。", "good");
+}
+
+function step(move, demonstration = false) {
+  if (mode === "setup" || faceCropDrag || completed || (answerPlayback && !demonstration)) return false;
+  if (!direction[move]) return false;
+  const { axis, target, outside, blockers } = planMove(move);
+  if (outside) {
+    impact = null;
+    status("已到 " + axis.toUpperCase() + " 轴边界。", "error");
+    refresh();
+    return false;
+  }
+  if (blockers.size) {
+    impact = blockers;
+    const faces = [...blockers.keys()];
+    const names = faces.map((index) => level.faces[index].name).join("、");
+    status(point(target) + " 被" + names + "的墙格挡住。本步驳回。", "error", faces[0]);
+    refresh();
+    return false;
+  }
+  const moved = trail.length;
+  const arrived = reachedGoal(target);
+  if (demonstration && arrived && moved !== level.route.length) return false;
+  impact = null;
+  trail.push(target);
+  if (arrived) {
+    markCompleted(demonstration, moved);
+  } else if (demonstration) {
+    answerProgress();
+  } else {
+    const planes = [...new Set(level.faces.map((face) => face.plane))];
+    const moving = planes.filter((plane) => mapAxes[plane].includes(axis));
+    const fixed = planes.filter((plane) => !mapAxes[plane].includes(axis));
+    const movedText = moving.join(" / ") + " 移动";
+    const fixedText = fixed.length ? " · " + fixed.join(" / ") + " 保持原位" : "";
+    status(movedText + fixedText);
+  }
+  refresh();
+  return true;
+}
+
+function answerProgress() {
+  const label = answerPlayback === "paused" ? "解答已暂停" : "解答中";
+  status(label + " · " + (trail.length - 1) + " / " + level.route.length + " 步");
+}
+
+function scheduleAnswerStep() {
+  timer = setTimeout(() => {
+    if (answerPlayback === "playing") advanceAnswer();
+  }, replayStepMs);
+}
+
+function advanceAnswer() {
+  const index = trail.length - 1;
+  if (!step(level.route[index], true)) {
+    stopPlayback();
+    status("答案验证失败。检查第 " + (index + 1) + " 步。", "error");
+    refresh();
+  } else if (!completed) {
+    if (trail.length - 1 === level.route.length) {
+      stopPlayback();
+      status("答案验证失败。路线未抵达终点。", "error");
+      refresh();
+    } else if (answerPlayback === "playing") {
+      scheduleAnswerStep();
+    }
+  }
+}
+
+function replay() {
+  resetRun();
+  answerPlayback = "playing";
+  byId("answer").open = true;
+  answerProgress();
+  refresh();
+  scheduleAnswerStep();
+}
+
+function rewindStep() {
+  if (trail.length <= 1 || faceCropDrag || answerPlayback === "playing") return;
+  trail.pop();
+  completed = false;
+  impact = null;
+  if (answerPlayback === "paused") answerProgress();
+  else status("已退一步 · " + point(trail.at(-1)) + "。");
+  refresh();
+}
+
+padButtons.forEach((button) => {
+  const action = button.dataset.move;
+  button.addEventListener("click", () => step(cameraMove(action)));
+  button.addEventListener("pointerenter", () => {
+    hoveredAction = action;
+    drawOverview();
+  });
+  button.addEventListener("pointerleave", () => {
+    hoveredAction = null;
+    drawOverview();
+  });
+  button.addEventListener("focus", () => {
+    focusedAction = action;
+    drawOverview();
+  });
+  button.addEventListener("blur", () => {
+    focusedAction = null;
+    drawOverview();
+  });
+});
+window.addEventListener("keydown", (event) => {
+  if (mode === "setup" || event.altKey || event.ctrlKey || event.metaKey) return;
+  const action = keyActions[event.key.toLowerCase()];
+  if (action) {
+    event.preventDefault();
+    if (!event.repeat) step(cameraMove(action));
+  }
+});
+byId("undo").addEventListener("click", rewindStep);
+byId("reset").addEventListener("click", () => {
+  if (faceCropDrag) finishFaceCrop(false);
+  resetRun();
+  refresh();
+});
+byId("edit-placement").addEventListener("click", openOnsiteSetup);
+byId("remove-card").addEventListener("click", () => {
+  stopSetupDemo();
+  placements[focusedSlot] = null;
+  pendingCard = null;
+  refreshPlacement("已取下" + cubeSides[focusedSlot].name + "面的图。");
+});
+byId("start-onsite").addEventListener("click", () => {
+  stopSetupDemo();
+  startOnsite();
+});
+byId("load-crop-example").addEventListener("click", () => {
+  stopSetupDemo();
+  cubeSides.forEach((_, slot) => {
+    const card = mazeCards[slot];
+    placements[slot] = { id: card.id, ...card.example };
+  });
+  focusedSlot = 0;
+  pendingCard = null;
+  refreshPlacement("例题六面已贴齐。可查看各面的裁切框，或点「开始作答」。");
+});
+byId("auto-demo").addEventListener("click", () => {
+  if (setupDemo) {
+    stopSetupDemo();
+    refreshPlacement("自动演示已停在当前布置。可以继续手动选图。");
+  } else {
+    runSetupDemo();
+  }
+});
+byId("show-remainder").addEventListener("click", () => {
+  showRemainder = !showRemainder;
+  byId("show-remainder").setAttribute("aria-pressed", String(showRemainder));
+  drawOverview();
+});
+byId("inspect-hit").addEventListener("click", () => { if (hitIndex >= 0) selectFace(hitIndex, true); });
+byId("replay").addEventListener("click", () => {
+  if (faceCropDrag) finishFaceCrop(false);
+  if (!answerPlayback) {
+    replay();
+    return;
+  }
+  stopPlayback();
+  status("解答已停在第 " + (trail.length - 1) + " 步。");
+  refresh();
+});
+byId("answer-pause").addEventListener("click", () => {
+  if (answerPlayback === "playing") {
+    clearTimeout(timer);
+    answerPlayback = "paused";
+  } else if (answerPlayback === "paused" && !completed) {
+    answerPlayback = "playing";
+    scheduleAnswerStep();
+  } else {
+    return;
+  }
+  answerProgress();
+  refresh();
+});
+byId("answer-prev").addEventListener("click", rewindStep);
+byId("answer-next").addEventListener("click", () => {
+  if (answerPlayback === "paused" && !completed) advanceAnswer();
+});
+const sizePicker = byId("board-size");
+for (let size = baseBoardSize; size <= maxBoardSize; size++) {
+  const option = node("option", "", sizeLabel(size));
+  option.value = String(size);
+  sizePicker.append(option);
+}
+sizePicker.value = String(boardSize);
+sizePicker.addEventListener("change", () => changeBoardSize(Number(sizePicker.value)));
+const difficultyPicker = byId("maze-difficulty");
+for (const [value, { label }] of Object.entries(difficulties)) {
+  const option = node("option", "", label);
+  option.value = value;
+  difficultyPicker.append(option);
+}
+difficultyPicker.value = difficulty;
+difficultyPicker.addEventListener("change", () => changeDifficulty(difficultyPicker.value));
+openOnsiteSetup();
+  </script>
+</body>
+</html>
