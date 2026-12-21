@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#152329">
-  <title>同轨异城 · 三维迷宫</title>
+  <title>同轨异城 · 一笔走遍</title>
   <style>
     :root {
       color-scheme: light;
@@ -37,10 +37,21 @@
     h1 { font-size: clamp(35px, 5vw, 65px); letter-spacing: -.045em; line-height: 1.08; }
     .intro p { margin-top: 9px; font-size: 14px; color: var(--muted); line-height: 1.6; }
     .intro strong { color: var(--teal); }
-    #auto-demo {
+    #random-puzzle {
       min-height: 42px; padding: 7px 14px; flex: none; background: #dcefe1;
       color: var(--teal); border: 1px solid #71a18b; border-radius: 5px; font-weight: 700;
     }
+    #random-puzzle:hover { background: #c5ead2; }
+    .puzzle-tools {display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:-6px 0 16px;padding:10px 14px;background:var(--panel);border:1px solid var(--line);border-radius:7px;font-size:13px}
+    .puzzle-tools button,.puzzle-tools input {border:1px solid #c5d4ca;border-radius:5px;background:#fff;color:var(--ink);padding:7px 10px;font:inherit}
+    .puzzle-tools button:hover {border-color:var(--teal);color:var(--teal)}
+    #current-code,#puzzle-code {font:600 14px monospace;letter-spacing:.3px}
+    #current-code {color:var(--teal);user-select:all}
+    #puzzle-code {width:199px;min-width:0}
+    #code-msg {color:var(--teal)}
+    #code-msg.error {color:var(--error)}
+    #guide {margin-left:auto;min-width:94px}
+    #guide[aria-pressed="true"] {background:#006253;color:white;border-color:#006253}
     .intro-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
     .intro-controls label { color: var(--muted); font-size: 13px; white-space: nowrap; }
     .intro-controls select {
@@ -92,7 +103,12 @@
     .utility { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 15px; }
     .utility button { font-size: 13px; }
     #replay { grid-column: 1 / -1; background: #dcefe1; color: var(--teal); border-color: #71a18b; font-weight: 700; }
-    #edit-placement { grid-column: 1 / -1; }
+    #reset, #coverage-stat { grid-column: 1 / -1; }
+    #coverage-stat { background:#dcefe1; color:#195848; }
+    #progress { width:100%; height:6px; display:block; margin-top:6px; accent-color:#14755c; }
+    .pad button[data-blocked="true"]:not(:disabled) { background:#f1f0e9; color:#767e78; border-color:#d6dbce; }
+    .pad button[data-blocked="false"]:not(:disabled) {background:#006954;border-color:#034a3b;color:white;box-shadow:0 0 0 2px #83d9b7}
+    .pad button[data-blocked="false"] kbd {color:#c5f7e5}
     .answer-controls { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
     #answer-pause { grid-column: 1 / -1; }
     .status { margin-top: 13px; background: #eaf0e6; padding: 9px 10px; border-radius: 4px; min-height: 53px; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
@@ -129,41 +145,35 @@
     .move-preview[data-tone="good"] { color: var(--teal); }
     .move-preview[data-tone="error"] { color: var(--error); }
     .main-view-actions { align-items: center; }
-    .face-crop-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 12px; }
-    .face-crop-tools select { margin-left: 5px; min-height: 31px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
-    .primary-stage[data-crop="true"] { cursor: move; }
-    .primary-stage[data-crop-drag="true"] { cursor: grabbing; }
     .main-view-actions .legend { padding-top: 0; }
     .net-stage {
       margin-top: 10px; padding: 9px; perspective: 900px; overflow: hidden;
       border: 1px solid #d0dbd0; border-radius: 5px; background: #ebf0e6;
-      cursor: grab; touch-action: pan-y; user-select: none;
+      cursor: default; touch-action: pan-y; user-select: none;
     }
     .net-sheet {
       position: relative; width: 100%; max-width: 300px; margin-inline: auto; aspect-ratio: 3 / 4;
       transform-style: preserve-3d; transition: transform 220ms ease-out;
     }
-    .net-stage[data-dragging="true"] .net-sheet { transition: none; }
-    .net-stage[data-dragging="true"], .net-stage[data-dragging="true"] .net-face { cursor: grabbing; }
     .net-side {
       position: absolute; inset: 0; display: grid; backface-visibility: hidden;
       grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr));
     }
-    .net-side.is-back { transform: rotateY(180deg); }
     .net-face {
-      display: grid; grid-template-rows: auto minmax(0, 1fr); place-items: center; min-width: 0;
-      padding: 3px; border: 1px solid #5e807c; color: #e1eee5; background: #203b43;
-      font-size: 10px; line-height: 1.15; text-align: center; cursor: grab;
+      position: relative; min-width: 0; min-height: 0; container-type: size; overflow: hidden;
+      padding: 0; border: 1px solid #5e807c; color: #e1eee5; background: #203b43;
+      font-size: 10px; line-height: 1.15; text-align: center; cursor: pointer;
     }
-    .net-side.is-back .net-face { background: #314442; }
     .net-face[aria-pressed="true"] { position: relative; box-shadow: inset 0 0 0 2px #9df0c7; }
     .net-face[data-hit="true"] { position: relative; box-shadow: inset 0 0 0 2px #f69672; color: #ffceb8; }
     .net-face > * { pointer-events: none; }
-    .net-face canvas { display: block; height: 100%; width: auto; max-width: 100%; min-height: 0; transform: rotate(var(--net-turn, 0deg)); }
+    .net-face canvas { display:block; position:absolute; left:50%; top:50%; width:100%; height:100%; transform:translate(-50%,-50%) rotate(var(--net-turn,0deg)); }
+    .net-face.sideways canvas { width:100cqh; height:100cqw; }
+    .net-face span { position:absolute; z-index:1; top:1px; left:1px; background:#10292bd9; padding:1px; font-size:9px; }
+    .net-face[aria-pressed="true"] { outline:2px solid #9df0c7; outline-offset:-2px; z-index:1; }
+    .net-face[data-hit="true"] { outline:2px solid #f69672; outline-offset:-2px; z-index:1; }
     .net-face.is-inactive { grid-template-rows: auto auto; align-content: center; gap: 3px; color: #51655d; background: #dce6db; cursor: inherit; }
-    .net-side.is-back .net-face.is-inactive { background: #dce6db; }
     .net-face small { font-size: 9px; }
-    .net-tools { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
     .cube-stage::before {
       content: ""; position: absolute; inset: 0; pointer-events: none;
       background-image: linear-gradient(#aecdc013 1px, transparent 1px), linear-gradient(90deg, #aecdc013 1px, transparent 1px);
@@ -184,14 +194,13 @@
       --face-rim: #668581;
       position: absolute; inset: 0; width: 100%; height: 100%; padding: 0;
       backface-visibility: hidden;
-      transform: var(--face-turn) translateZ(calc(var(--edge) / 2)) var(--surface-turn, rotateY(0deg));
+      transform: var(--face-turn) translateZ(var(--distance)) var(--surface-turn, rotateY(0deg));
       background: #20393f; color: #d3e7df; border: 0; border-radius: 1px; cursor: grab;
     }
     .cube-face::after {
       content: ""; position: absolute; inset: 0; border: 2px solid var(--face-rim);
       border-radius: inherit; pointer-events: none;
     }
-    .cube-stage[data-layer="1"] .cube-face { --surface-turn: rotateY(180deg); background: #303b35; }
     .cube-face[aria-pressed="true"] { --face-rim: #9df0c7; color: #aeefcf; }
     .cube-face[data-hit="true"] { --face-rim: #f69672; color: #ffba9f; }
     .cube-face canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -211,60 +220,6 @@
     .face-jump { min-height: 34px; padding-inline: 6px; }
     .face-jump small { display: block; margin-top: 3px; font-size: 10px; font-variant-numeric: tabular-nums; }
     .rules { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; line-height: 1.7; }
-    .onsite-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 390px); gap: 16px; align-items: start; }
-    .onsite-panel { padding: 17px; }
-    .onsite-panel h2 { font-size: 20px; }
-    .onsite-panel p { color: var(--muted); font-size: 13px; line-height: 1.5; margin-top: 5px; }
-    .card-library {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(87px, 1fr)); gap: 7px;
-      max-height: 532px; overflow: auto; padding: 4px; margin: 12px -4px 0;
-    }
-    .maze-card, .placement-face, .placement-actions button {
-      background: #f3f4eb; color: var(--ink); border: 1px solid #cbd7c8; border-radius: 4px;
-    }
-    .maze-card { min-width: 0; padding: 5px; text-align: left; }
-    .maze-card:hover, .placement-face:hover { border-color: #4b8576; }
-    .maze-card[aria-pressed="true"], .placement-face[aria-pressed="true"] {
-      background: #dcefe1; border-color: #006253;
-    }
-    .maze-card[data-used="true"] { border-style: dashed; }
-    .maze-card strong, .placement-face strong { font-size: 12px; }
-    .maze-card small, .placement-face small { color: var(--muted); font-size: 10px; }
-    .card-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 3px; margin-bottom: 4px; white-space: nowrap; }
-    .card-maps { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
-    .card-maps canvas, .placement-preview canvas { display: block; width: 100%; aspect-ratio: 1; background: #203b43; border-radius: 2px; }
-    .placement-net {
-      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
-      max-width: 240px; margin: 12px auto;
-    }
-    .placement-face {
-      min-width: 0; min-height: 42px; aspect-ratio: 1.38; padding: 3px; display: grid; place-content: center;
-    }
-    .placement-face[data-filled="true"] { background: #e3efdf; }
-    .placement-face[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #16725e; }
-    .placement-preview { margin-top: 11px; }
-    .placement-preview strong { font-size: 13px; }
-    .placement-preview .card-maps { max-width: 188px; margin: 6px 0; gap: 6px; }
-    .placement-preview small { display: block; margin-bottom: 4px; color: var(--muted); font-size: 11px; }
-    .placement-preview .crop-maps { max-width: none; }
-    .crop-maps canvas { cursor: grab; touch-action: none; }
-    .crop-maps canvas:active { cursor: grabbing; }
-    .crop-inputs { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; }
-    .crop-inputs label { font-size: 12px; color: var(--muted); }
-    .crop-inputs select { margin-left: 4px; min-height: 29px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
-    .crop-example { grid-column: 1 / -1; padding: 14px 17px; }
-    .crop-example summary { font-weight: 700; color: var(--teal); cursor: pointer; }
-    .example-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.25fr); gap: 12px; margin-top: 13px; max-width: 830px; }
-    .example-layout figure { margin: 0; min-width: 0; }
-    .example-layout figcaption, .crop-example p { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 5px 0; }
-    .example-layout canvas { display: block; width: 100%; max-width: 205px; aspect-ratio: 1; border-radius: 3px; }
-    .example-layout .card-maps canvas { max-width: 130px; }
-    .example-placement { align-self: center; }
-    .placement-actions { margin-top: 13px; display: flex; gap: 7px; align-items: center; }
-    .placement-actions button { min-height: 38px; padding: 5px 10px; font-size: 13px; }
-    .placement-actions button:disabled { opacity: .5; }
-    #start-onsite { background: #dcefe1; color: var(--teal); border-color: #71a18b; font-weight: 700; }
-    #onsite-status[data-tone="error"] { color: var(--error); }
     [hidden] { display: none !important; }
     @media (max-width: 1120px) {
       .topbar-inner, main { width: calc(100% - 44px); }
@@ -292,18 +247,52 @@
       .intro-controls { justify-content: flex-start; }
       .game { padding: 12px; }
       .atlas-tools button, .net-tools button, .face-jump { min-height: 44px; }
-      .onsite-layout { grid-template-columns: 1fr; }
-      .card-library { max-height: 315px; }
     }
     @media (max-width: 570px) {
       .split-view { grid-template-columns: 1fr; }
-      .example-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .example-placement { grid-column: 1 / -1; }
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { scroll-behavior: auto !important; }
       .net-sheet { transition: none; }
     }
+    .mode-switch { display:flex; gap:3px; padding:3px; background:#dfe8df; border-radius:7px; }
+    .mode-switch button { padding:8px 11px; font-size:13px; color:var(--teal); border:0; background:transparent; border-radius:5px; }
+    .mode-switch [aria-pressed=true], #try-custom { color:white; background:var(--teal); }
+    #current-code { display:inline-block; max-width:min(240px,60vw); overflow:hidden; text-overflow:ellipsis; vertical-align:middle; white-space:nowrap; }
+    #code-form.drawing > :not(#editor-note):not(#guide) { display:none; }
+    #editor-note { font-size:13px; line-height:1.6; }
+    #try-custom { grid-column:1/-1; }
+    #layer-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:10px; margin-top:14px; }
+    .slice { background:#edf1eb; padding:9px; border-radius:6px; font-size:12px; }
+    .slice.active { box-shadow:inset 0 0 0 2px var(--teal); }
+    .slice canvas { display:block; width:100%; max-height:180px; object-fit:contain; margin-top:6px; }
+    #layer-panel { align-self:start; }
+    #layer-panel p { font-size:13px; line-height:1.7; margin-top:8px; color:var(--muted); }
+    .intro { flex-wrap:wrap; }
+    #design-panels { display:grid; min-width:0; gap:12px; }
+    #live-faces { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:10px; }
+    #live-faces button { color:#d6e8e4; background:#162f37; border:2px solid transparent; padding:5px; min-width:0; border-radius:6px; }
+    #live-faces button.changed { border-color:#e7aa37; }
+    #live-faces span { display:block; font-size:12px; margin-bottom:4px; }
+    #live-faces canvas { display:block; width:100%; height:clamp(90px,14vh,165px); object-fit:contain; }
+    #design-panels #layer-grid { grid-template-columns:repeat(auto-fit,minmax(82px,1fr)); gap:6px; }
+    #design-panels .slice { padding:6px; font-size:11px; }
+    #design-panels .slice canvas { max-height:106px; }
+    @media(max-width:520px) { #live-faces {grid-template-columns:repeat(2,minmax(0,1fr))} }
+    #live-faces.editing canvas {cursor:crosshair}
+    #live-faces.editing span {color:#abefdb;text-decoration:underline;text-underline-offset:3px}
+    #wall-dialog {width:min(90vw,660px);border:0;border-radius:10px;padding:18px;background:var(--panel);color:var(--ink)}
+    #wall-dialog::backdrop {background:#102b34b5}
+    #wall-dialog header {display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+    #wall-dialog button {padding:7px 16px;border:1px solid var(--teal);color:var(--teal);border-radius:5px}
+    #wall-canvas {display:block;width:100%;height:min(66vh,600px);object-fit:contain;background:#142a31;cursor:crosshair}
+    #wall-dialog p {margin-top:10px;font-size:13px}
+    #wall-match {color:var(--teal);font-size:13px}
+    .verification {border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+    .verification p,#comparison p {font-size:13px;line-height:1.6;margin:6px 0;color:var(--ink)}
+    #comparison {padding:12px 15px;margin-bottom:14px}
+    #other-slider {width:min(340px,90%);accent-color:var(--teal)}
+    #check-unique,#other-close {background:var(--teal);color:white}
   </style>
 </head>
 <body>
@@ -312,67 +301,39 @@
   </div></header>
   <main>
     <div class="intro"><div>
-      <h1>同轨异城</h1>
-      <p id="size-intro"></p>
+        <h1>同轨异城 · 一笔走遍</h1>
+        <p>操控小人走遍迷宫内的每一格。不能穿墙，不能重走。</p>
     </div><div class="intro-controls">
-      <label>题型<select id="puzzle-type"><option value="goal">抵达终点</option><option value="coverage">走遍迷宫</option></select></label>
-      <label>立方体每面<select id="board-size"></select></label>
-      <label>难度<select id="maze-difficulty"></select></label>
-      <button type="button" id="toggle-setup-overview" aria-pressed="false">查看三维总览</button>
-      <button type="button" id="auto-demo">自动演示</button>
-    </div></div>
-    <section class="onsite-layout" id="onsite-setup" aria-label="现场配图" hidden>
-      <details class="panel crop-example" id="crop-example">
-        <summary id="size-example-title">看例题</summary>
-        <div class="example-layout">
-          <figure>
-            <figcaption id="example-front-caption"></figcaption>
-            <canvas id="example-front" role="img" aria-label="例题正面原图和裁切框"></canvas>
-          </figure>
-          <figure>
-            <figcaption id="example-back-caption"></figcaption>
-            <canvas id="example-back" role="img" aria-label="例题背面原图和对应裁切框"></canvas>
-          </figure>
-          <figure class="example-placement">
-            <figcaption id="size-example-placement"></figcaption>
-            <div class="card-maps">
-              <div><small>前外</small><canvas id="example-cut-front" role="img" aria-label="例题前外迷宫"></canvas></div>
-              <div><small>前内</small><canvas id="example-cut-back" role="img" aria-label="例题前内迷宫"></canvas></div>
-            </div>
-          </figure>
-        </div>
-        <p>实物翻到背面时，同一块裁切区域会左右对调。可载入整套例题，查看六面的裁切位置并试玩。</p>
-        <div class="placement-actions"><button type="button" id="load-crop-example">载入完整例题</button></div>
-      </details>
-      <div class="panel onsite-panel">
-        <h2 id="size-library-title"></h2>
-        <p id="size-library-help"></p>
-        <div class="card-library" id="card-library" aria-label="50 张双面迷宫图"></div>
+      <div class="mode-switch" role="group" aria-label="模式">
+        <button id="solve-mode" aria-pressed="true">作答模式</button>
+        <button id="design-mode" aria-pressed="false">出题模式</button>
       </div>
-      <div class="panel onsite-panel">
-        <h2 id="placement-heading">已贴 0 / 6 面</h2>
-        <p id="size-placement-help"></p>
-        <div class="placement-net" id="placement-net" aria-label="立方体的六个面位"></div>
-        <div class="placement-preview" id="placement-preview" hidden>
-          <strong id="preview-card-name"></strong>
-          <div class="card-maps crop-maps">
-            <div><small id="size-front-label"></small><canvas id="card-front" role="img" aria-label="正面原图，可拖拽移动裁切框"></canvas></div>
-            <div><small id="size-back-label"></small><canvas id="card-back" role="img" aria-label="背面原图，可拖拽移动裁切框"></canvas></div>
-          </div>
-          <div class="crop-inputs" aria-label="以正面左上角为基准">
-            <label>正面起始行<select id="crop-row"></select></label>
-            <label>正面起始列<select id="crop-col"></select></label>
-          </div>
-          <p>拖动绿框选取位置，正反面会一起移动。</p>
-        </div>
-        <div class="placement-actions">
-          <button type="button" id="remove-card" disabled>取下此面</button>
-          <button type="button" id="start-onsite" disabled>开始作答</button>
-        </div>
-        <p id="onsite-status" role="status"></p>
+      <label>长<select id="length"></select></label>
+      <label>宽<select id="width"></select></label>
+      <label>高<select id="height"></select></label>
+      <label>难度<select id="maze-difficulty"></select></label>
+      <button type="button" id="random-puzzle" title="保持当前尺寸和难度，生成新题并从起点开始">随机出题</button>
+    </div></div>
+    <form class="puzzle-tools" id="code-form">
+      <span>当前题号　<strong id="current-code"></strong></span>
+      <button type="button" id="copy-code">复制题号</button>
+      <input id="puzzle-code" aria-label="输入题号" autocomplete="off" placeholder="输入题号或自编题码">
+      <span id="editor-note" hidden>投影经过的墙自动消失。走遍后保留全部剩余墙线，可逐面编辑。</span>
+      <button type="submit">调出题目</button>
+      <span id="code-msg" role="status"></span>
+      <button type="button" id="guide" aria-pressed="false">引路 · 关</button>
+    </form>
+    <section hidden class="panel" id="comparison">
+      <p id="compare-note"></p>
+      <div class="atlas-tools">
+        <button id="other-toggle">暂停</button>
+        <button id="other-split">跳到分岔</button>
+        <input type="range" id="other-slider" min="0" aria-label="另一解演示进度">
+        <span id="other-step"></span>
+        <button id="other-close">返回编辑</button>
       </div>
     </section>
-    <div class="layout" id="game-layout" hidden>
+    <div class="layout" id="game-layout">
       <section class="panel game" aria-labelledby="level-title">
         <div class="game-header">
           <div><h2 id="level-title"></h2><p id="brief"></p></div>
@@ -387,23 +348,16 @@
             <p class="move-preview" id="move-preview">拖拽旋转、滚轮缩放。悬停方向按钮可预览下一格。</p>
             <div class="atlas-tools main-view-actions">
               <button type="button" id="overview-reset" aria-label="三维总览视角复位">视角复位</button>
-              <button type="button" id="show-remainder" aria-pressed="true">显示未选区域</button>
-              <button type="button" id="edit-face-crop" aria-pressed="false">调整裁切</button>
-              <button type="button" id="start-from-overview" hidden>开始作答</button>
               <div class="legend" aria-label="三维总览图例">
-                <span><i class="chip start"></i>起点</span><span><i class="chip track"></i>已走路线</span><span><i class="chip projection"></i>投影线</span><span id="goal-legend"><i class="chip goal"></i>终点</span>
+                <span><i class="chip start"></i>起点</span><span><i class="chip track"></i>已走路线</span><span><i class="chip projection"></i>投影线</span>
               </div>
-            </div>
-            <div class="face-crop-tools" id="face-crop-tools" hidden>
-              <label>要调整的面<select id="crop-face"><option value="0">前外</option></select></label>
-              <span id="live-crop-position"></span>
             </div>
           </div>
           <div class="controls" id="play-controls">
             <div class="stats">
               <div class="stat"><span>X, Y, Z</span><b id="coords"></b></div>
               <div class="stat"><span>步数</span><b id="moves"></b></div>
-              <div class="stat" id="coverage-stat" hidden><span>已走遍</span><b id="coverage-count"></b></div>
+              <div class="stat" id="coverage-stat"><span>已走格数</span><b id="coverage-count"></b><progress id="progress" aria-label="走遍进度"></progress></div>
             </div>
             <div class="pad" aria-label="按三维总览的镜头方向移动">
               <button type="button" data-move="forward" aria-label="前进，W 或上方向键">前<kbd>W / ↑</kbd></button>
@@ -413,12 +367,12 @@
               <button type="button" data-move="lower" aria-label="下降，Q">下降<kbd>Q</kbd></button>
               <button type="button" data-move="rise" aria-label="上升，E">上升<kbd>E</kbd></button>
             </div>
-            <p class="hint">前后左右跟随主镜头</p>
+            <p class="hint" id="pad-hint">前后左右跟随镜头</p>
             <div class="utility">
-              <button type="button" id="undo">退一步</button>
-              <button type="button" id="reset">重开</button>
-              <button type="button" id="replay">解答</button>
-              <button type="button" id="edit-placement" hidden>调整贴图</button>
+              <button type="button" hidden id="undo-design">撤销一步</button>
+              <button type="button" hidden id="try-custom">开始试答</button>
+              <button type="button" id="reset">重开本题</button>
+              <button type="button" id="replay">演示解答</button>
               <div class="answer-controls" id="answer-controls" role="group" aria-label="解答播放控制" hidden>
                 <button type="button" id="answer-pause">暂停</button>
                 <button type="button" id="answer-prev" disabled>上一步</button>
@@ -437,45 +391,64 @@
           </div>
         </details>
       </section>
-      <div class="split-view">
+      <div id="design-panels" hidden>
+      <aside class="panel atlas">
+        <h2>六面迷宫实时预览</h2>
+        <p id="live-info" aria-live="polite"></p>
+        <div id="live-faces"></div>
+        <p class="cube-help" id="live-help"></p>
+        <p id="wall-match" aria-live="polite"></p>
+        <div id="verification" class="verification" hidden>
+          <div class="atlas-tools">
+            <button id="check-unique">验证唯一解</button>
+            <button id="show-other" hidden>演示另一解</button>
+          </div>
+          <p id="unique-result" role="status"></p>
+        </div>
+        <dialog id="wall-dialog">
+          <header><strong id="wall-title"></strong><button id="wall-close" type="button">完成</button></header>
+          <canvas id="wall-canvas"></canvas>
+          <p>点击浅绿色实线移除，点击橙色虚线恢复。修改即时生效。</p>
+        </dialog>
+      </aside>
+      <aside id="layer-panel" class="panel atlas" hidden>
+        <h2>逐层检查</h2>
+        <p>金色为未走格，深青色为已走格，白圈标出小人。各层按初始视角排列，上方为前。</p>
+        <div id="layer-grid"></div>
+      </aside>
+      </div>
+      <div class="split-view" id="maze-panel">
         <aside class="panel atlas" aria-labelledby="atlas-title">
           <h2 id="atlas-title">立体迷宫</h2>
           <p id="atlas-description"></p>
-          <div class="cube-stage" id="cube-stage" data-layer="0" aria-describedby="cube-help">
+          <div class="cube-stage" id="cube-stage" aria-describedby="cube-help">
             <div class="cube-model" id="cube-model"></div>
             <span id="cube-zoom" class="cube-zoom" aria-hidden="true">100%</span>
           </div>
-          <div class="atlas-tools" role="group" aria-label="迷宫立方体视图">
-            <button type="button" id="cube-outer" aria-pressed="true">外侧</button>
-            <button type="button" id="cube-inner" aria-pressed="false">内侧</button>
+          <div class="atlas-tools" role="group" aria-label="立体迷宫视图">
             <button type="button" id="cube-reset">对准当前面</button>
             <button type="button" id="camera-reset" aria-label="立体迷宫视角复位">视角复位</button>
           </div>
-          <p class="cube-help" id="cube-help">与三维总览共享视角 · 点击立方体面查看迷宫</p>
+          <p class="cube-help" id="cube-help">与三维总览共享视角 · 点击对应面查看迷宫</p>
           <div class="face-picker" id="face-picker" role="group" aria-label="快速查看当前层的世界"></div>
-          <p class="rules">前后是 XY 面，左右是 XZ 面，上下是 YZ 面。一步只改变一个轴。如果移动后的投影落入任意一面的墙格，该步会被拦下。</p>
+        <p class="rules">每步沿一个轴移动一格。只要任一面的投影需要穿墙，就无法前进。不同高度的格子可以投影到同一点，只有三维坐标完全相同才算重走。</p>
         </aside>
         <aside class="panel atlas" aria-labelledby="net-title">
           <h2 id="net-title">T 形展开图</h2>
-          <p id="net-description"></p>
+          <p id="net-description">六面共用同一条轨迹</p>
           <div class="net-stage" id="net-stage" aria-describedby="net-help">
             <div class="net-sheet" id="net-sheet">
-              <div class="net-side" id="net-front" aria-label="外侧六面" role="group"></div>
-              <div class="net-side is-back" id="net-back" aria-label="内侧六面" role="group" aria-hidden="true" inert></div>
+              <div class="net-side" id="net-front" aria-label="六面迷宫" role="group"></div>
             </div>
           </div>
-          <div class="net-tools" role="group" aria-label="展开图正反面">
-            <button type="button" id="net-outer" aria-pressed="true">正面 · 外侧</button>
-            <button type="button" id="net-inner" aria-pressed="false">背面 · 内侧</button>
-          </div>
-          <p class="cube-help" id="net-help">左右拖拽翻面，点击有地图的方格对准对应立方体面。</p>
+          <p class="cube-help" id="net-help">点击任一面，转到对应视角。</p>
         </aside>
       </div>
     </div>
   </main>
   <script>
 const byId = (id) => document.getElementById(id);
-const baseBoardSize = 6;
+const minSide = 3;
 const maxBoardSize = 16;
 const difficulties = {
   easy: { label: "简单", seed: 485923 },
@@ -483,13 +456,13 @@ const difficulties = {
   hard: { label: "困难", seed: 93770168 },
 };
 let difficulty = "normal";
-let puzzleType = "goal";
-let corridorTourCache;
-let boardSize = baseBoardSize;
-let cardSize = boardSize * 2;
-let cropLimit = cardSize - boardSize;
+// x is vertical, y runs left to right, z runs front to back.
+const dims = { x: 6, y: 5, z: 5 };
+let longest, volume;
+function faceSize(plane) {
+  return mapAxes[plane].map(axis => dims[axis]);
+}
 const replayStepMs = 500;
-let maxCoordinate = boardSize - 1;
 const mapAxes = { XY: ["x", "y"], XZ: ["x", "z"], YZ: ["z", "y"] };
 const direction = {
   U: { axis: "x", delta: 1, label: "上升" },
@@ -520,13 +493,9 @@ const cubeStage = byId("cube-stage");
 const cubeModel = byId("cube-model");
 const overviewStage = byId("overview-stage");
 const overviewCanvas = byId("cube-overview");
-const netStage = byId("net-stage");
 const netSheet = byId("net-sheet");
-const netSides = [byId("net-front"), byId("net-back")];
-const netButtons = [byId("net-outer"), byId("net-inner")];
 const defaultCamera = { yaw: -34, pitch: -23, zoom: 1 };
 const camera = { ...defaultCamera };
-const layerButtons = [byId("cube-outer"), byId("cube-inner")];
 const cubeSides = [
   { name: "前", plane: "XY", axis: "z", high: false, turn: "rotateY(0deg)", yaw: -26, pitch: -18 },
   { name: "右", plane: "XZ", axis: "y", high: true, turn: "rotateY(90deg)", yaw: -66, pitch: -18 },
@@ -545,36 +514,21 @@ const netSlots = [
   { row: 4, col: 2, turn: 0 },
 ];
 const padButtons = [...document.querySelectorAll("[data-move]")];
-const wallTops = { XY: "#7799a0", XZ: "#92a39b", YZ: "#9b9e8a" };
-let mode = "setup";
 let level;
 let selected;
 let trail;
 let visits;
+let trapped = false;
 let impact;
 let completed;
 let answerPlayback = null;
 let timer;
 let cubeFaces;
-let cubeLayer = 0;
 let netFaces = [];
-let netSide = 0;
-let netAngle = 0;
 let hitIndex;
 let hoveredAction = null;
 let focusedAction = null;
-let mazeCards = makeMazeCards();
-const placements = Array(cubeSides.length).fill(null);
-const cardControls = [];
-const placementControls = [];
-let pendingCard = null;
-let focusedSlot = 0;
-let showRemainder = true;
-let setupDemo = null;
-let setupDemoTimer;
-let editingFaceCrop = false;
-let faceCropDrag = null;
-let overviewFrame;
+let designing = false, savedGame = null, draft = null;
 
 function cameraMove(action) {
   if (action === "rise") return "U";
@@ -588,10 +542,6 @@ function cameraMove(action) {
     if (action === "back") return heading.forward;
   }
   return heading[action];
-}
-
-function locationKey(v, h) {
-  return v * boardSize + h;
 }
 
 function project(position, face) {
@@ -621,26 +571,9 @@ function point({ x, y, z }) {
   return "(" + x + ", " + y + ", " + z + ")";
 }
 
-function sizeLabel(size) {
-  return size + "×" + size;
-}
-
-function goalPosition() {
-  return { x: maxCoordinate, y: maxCoordinate, z: maxCoordinate };
-}
 
 function moveTarget(position, { axis, delta }) {
   return { ...position, [axis]: position[axis] + delta };
-}
-
-function blockedProjection(face, position, axis) {
-  if (!mapAxes[face.plane].includes(axis)) return null;
-  const projected = project(position, face);
-  return face.cells.has(locationKey(projected.v, projected.h)) ? projected : null;
-}
-
-function reachedGoal(position) {
-  return position.x === maxCoordinate && position.y === maxCoordinate && position.z === maxCoordinate;
 }
 
 function edgeKey(a, b, size) {
@@ -650,9 +583,8 @@ function edgeKey(a, b, size) {
 
 function moveCollision(face, from, to) {
   const projected = project(to, face);
-  if (puzzleType === "goal") return face.cells.has(locationKey(projected.v, projected.h)) ? projected : null;
   const previous = project(from, face);
-  return face.cells.has(edgeKey([previous.v, previous.h], [projected.v, projected.h], boardSize)) ? projected : null;
+  return face.cells.has(edgeKey([previous.v, previous.h], [projected.v, projected.h], longest)) ? projected : null;
 }
 
 function planMove(move) {
@@ -660,7 +592,7 @@ function planMove(move) {
   const { axis } = movement;
   const from = trail.at(-1);
   const target = moveTarget(from, movement);
-  const outside = target[axis] < 0 || target[axis] > maxCoordinate;
+  const outside = target[axis] < 0 || target[axis] >= dims[axis];
   const blockers = new Map();
   if (!outside) {
     level.faces.forEach((face, index) => {
@@ -668,7 +600,8 @@ function planMove(move) {
       if (hit) blockers.set(index, hit);
     });
   }
-  return { axis, target, outside, blockers };
+  const repeated = visits.has(point(target));
+  return { axis, target, outside, blockers, repeated, legal: !outside && !repeated && !blockers.size };
 }
 function stopPlayback() {
   clearTimeout(timer);
@@ -677,11 +610,11 @@ function stopPlayback() {
 function resetRun() {
   stopPlayback();
   trail = [{ x: 0, y: 0, z: 0 }];
-  visits = new Map([[point(trail[0]), 1]]);
+  visits = new Set([point(trail[0])]);
+  trapped = false;
   impact = null;
   completed = false;
-  status(puzzleType === "coverage" ? "从 (0, 0, 0) 出发，走遍 " + boardSize ** 3 + " 格。可以重复经过同一格。"
-    : "从 (0, 0, 0) 出发，前往 " + point(goalPosition()) + "。");
+  status("起点已计入。还需走 " + (volume - 1) + " 步，每格只能经过一次。");
 }
 
 // A wall runs along the shared boundary of two adjacent cells.
@@ -695,74 +628,60 @@ function edgeLine([v, h, nextV, nextH]) {
 }
 
 function strokeMazeEdges(context, lines, toScreen, color, width) {
+  context.save();
   context.beginPath();
   for (const [a, b] of lines) {
     const start = toScreen(a), end = toScreen(b);
     context.moveTo(start.x, start.y);
     context.lineTo(end.x, end.y);
   }
+  context.lineCap = "square";
+  context.strokeStyle = "#04161cee";
+  context.lineWidth = width + 2;
+  context.stroke();
   context.strokeStyle = color;
   context.lineWidth = width;
   context.stroke();
+  context.restore();
 }
 
-function drawMazeSurface(canvas, width, walls, wallColor, { columns = false, rows = false, size = boardSize } = {}) {
-  if (canvas.width !== width || canvas.height !== width) {
+function drawMazeSurface(canvas, plane, walls, { columns, rows }) {
+  const [heightCells, widthCells] = faceSize(plane);
+  const cell = 28;
+  const width = widthCells * cell, height = heightCells * cell;
+  if (canvas.width !== width || canvas.height !== height) {
     canvas.width = width;
-    canvas.height = width;
+    canvas.height = height;
   }
   const context = canvas.getContext("2d");
-  const cell = width / size;
   const center = (i) => (i + 0.5) * cell;
-  const horizontalCenter = (h) => center(columns ? size - 1 - h : h);
-  const verticalCenter = (v) => center(rows ? v : size - 1 - v);
+  const horizontalCenter = (h) => center(columns ? widthCells - 1 - h : h);
+  const verticalCenter = (v) => center(rows ? v : heightCells - 1 - v);
   context.fillStyle = "#142a31";
-  context.fillRect(0, 0, width, width);
-  for (let row = 0; row < size; row++) {
-    for (let col = 0; col < size; col++) {
+  context.fillRect(0, 0, width, height);
+  for (let row = 0; row < heightCells; row++) {
+    for (let col = 0; col < widthCells; col++) {
       const x = col * cell;
       const y = row * cell;
       context.fillStyle = (row + col) % 2 === 0 ? "#203b43" : "#254149";
       context.fillRect(x + 0.6, y + 0.6, cell - 1.2, cell - 1.2);
     }
   }
-  if (puzzleType === "coverage") {
     strokeMazeEdges(context, walls.map(edgeLine), ([v, h]) => ({ x: horizontalCenter(h), y: verticalCenter(v) }),
-      "#c0e5d8", Math.max(1, cell * .13));
-  } else for (const [v, h] of walls) {
-    const span = cell * 0.89;
-    const x = horizontalCenter(h) - span / 2;
-    const y = verticalCenter(v) - span / 2;
-    context.fillStyle = wallColor;
-    context.fillRect(x, y, span, span);
-    context.fillStyle = "#405c64";
-    context.fillRect(x, y + span * 0.79, span, span * 0.21);
-    context.fillStyle = "#becdc6";
-    context.fillRect(x + span * 0.11, y + span * 0.12, span * 0.68, Math.max(1, cell * 0.035));
-  }
+      "#8adeca", Math.max(2, cell * .23));
   return { context, cell, horizontalCenter, verticalCenter };
 }
 
-function drawMap(canvas, faceIndex) {
+function drawMap(canvas, faceIndex, preview = null) {
   const face = level.faces[faceIndex];
   const { context, cell, horizontalCenter, verticalCenter } = drawMazeSurface(
-    canvas, 168, face.walls, wallTops[face.plane], faceMirroring(faceIndex),
+    canvas, face.plane, preview ? preview.walls : face.walls, faceMirroring(faceIndex),
   );
   const startX = horizontalCenter(0);
   const startY = verticalCenter(0);
   context.strokeStyle = "#94adac";
   context.lineWidth = Math.max(1, cell * 0.023);
   context.strokeRect(startX - cell * 0.28, startY - cell * 0.28, cell * 0.56, cell * 0.56);
-  if (puzzleType === "goal") {
-    context.save();
-    context.translate(horizontalCenter(maxCoordinate), verticalCenter(maxCoordinate));
-    context.rotate(Math.PI / 4);
-    context.fillStyle = "#efb45e";
-    context.fillRect(-cell * 0.20, -cell * 0.20, cell * 0.4, cell * 0.4);
-    context.strokeStyle = "#ffe0a4";
-    context.strokeRect(-cell * 0.29, -cell * 0.29, cell * 0.58, cell * 0.58);
-    context.restore();
-  }
 
   if (trail.length > 1) {
     context.beginPath();
@@ -780,6 +699,13 @@ function drawMap(canvas, faceIndex) {
     context.strokeStyle = "#60c7a7";
     context.lineWidth = Math.max(1.5, cell * 0.093);
     context.stroke();
+  }
+  if (preview?.opened) {
+    const [v,h,v2,h2]=preview.opened;
+    context.fillStyle="#ffcb58";
+    context.beginPath();
+    context.arc(horizontalCenter((h+h2)/2),verticalCenter((v+v2)/2),cell*.16,0,Math.PI*2);
+    context.fill();
   }
   const collision = impact?.get(faceIndex);
   if (collision) {
@@ -835,8 +761,8 @@ function drawPerson(context, x, y, scale) {
 
 function overviewProjector(width, height, edge, perspective, zoom = camera.zoom) {
   const { yaw, pitch } = camera;
-  const unit = edge / boardSize;
-  const middle = maxCoordinate / 2;
+  const unit = edge / longest;
+  const middle = axis => (dims[axis] - 1) / 2;
   const yawRadians = yaw * Math.PI / 180;
   const pitchRadians = pitch * Math.PI / 180;
   const cosYaw = Math.cos(yawRadians);
@@ -845,9 +771,9 @@ function overviewProjector(width, height, edge, perspective, zoom = camera.zoom)
   const sinPitch = Math.sin(pitchRadians);
   return ({ x, y, z }) => {
     // Scene coordinates use right, down, and toward the viewer, like the CSS cube.
-    const right = (y - middle) * unit;
-    const down = (middle - x) * unit;
-    const forward = (middle - z) * unit;
+    const right = (y - middle("y")) * unit;
+    const down = (middle("x") - x) * unit;
+    const forward = (middle("z") - z) * unit;
     const yawedDepth = forward * cosYaw - right * sinYaw;
     const sceneX = right * cosYaw + forward * sinYaw;
     const sceneY = down * cosPitch - yawedDepth * sinPitch;
@@ -858,7 +784,7 @@ function overviewProjector(width, height, edge, perspective, zoom = camera.zoom)
 }
 
 function drawOverview() {
-  if (mode === "setup" || !trail) return;
+  if (!trail) return;
   const width = overviewStage.clientWidth;
   const height = overviewStage.clientHeight;
   if (!width || !height) return;
@@ -877,38 +803,21 @@ function drawOverview() {
   const mazeEdge = parseFloat(mazeStyle.getPropertyValue("--edge"));
   // Match the CSS cube's perspective relative to its size.
   const perspectiveRatio = parseFloat(mazeStyle.perspective) / mazeEdge;
-  const activeFace = editingFaceCrop ? level.faces[selected] : null;
-  const sheets = activeFace ? [activeFace]
-    : showRemainder ? level.faces.slice(cubeLayer * cubeSides.length, (cubeLayer + 1) * cubeSides.length).filter((face) => face.remainder) : [];
-  if (sheets.length) {
-    const atDefaultZoom = overviewProjector(width, height, edge, edge * perspectiveRatio, 1);
-    const corners = sheets.flatMap(({ remainder }) => remainder.corners.map(atDefaultZoom));
-    const reachX = Math.max(...corners.map(({ x }) => Math.abs(x - width / 2)));
-    const reachY = Math.max(...corners.map(({ y }) => Math.abs(y - height / 2)));
-    edge *= Math.min(1, (width / 2 - 14) / reachX, (height / 2 - 14) / reachY);
-  }
-  if (faceCropDrag) edge = faceCropDrag.edge;
   const projectPoint = overviewProjector(width, height, edge, edge * perspectiveRatio);
-  overviewFrame = { edge, projectPoint };
   const low = -0.5;
-  const high = maxCoordinate + 0.5;
+  const high = { x: dims.x - .5, y: dims.y - .5, z: dims.z - .5 };
   const origin = { x: low, y: low, z: low };
   const axes = ["x", "y", "z"];
   const line = (from, to) => {
     context.moveTo(from.x, from.y);
     context.lineTo(to.x, to.y);
   };
-  drawRemainder(context, sheets, projectPoint);
-  if (activeFace) drawActiveCrop(context, projectPoint, activeFace, selected);
-  else if (puzzleType === "coverage") {
-    const offset = cubeLayer * cubeSides.length;
     cubeSides.forEach((side, index) => {
-      strokeMazeEdges(context, level.faces[offset + index].walls.map(edgeLine),
-        ([v, h]) => projectPoint(faceSurfacePoint(side, v, h)), "#9acbc68f", 1.35);
+      strokeMazeEdges(context, level.faces[index].walls.map(edgeLine),
+        ([v, h]) => projectPoint(faceSurfacePoint(side, v, h)), "#72c3b8", 2.7);
     });
-  }
 
-  const floor = [origin, { ...origin, y: high }, { ...origin, y: high, z: high }, { ...origin, z: high }]
+  const floor = [origin, { ...origin, y: high.y }, { ...origin, y: high.y, z: high.z }, { ...origin, z: high.z }]
     .map(projectPoint);
   context.beginPath();
   context.moveTo(floor[0].x, floor[0].y);
@@ -917,10 +826,10 @@ function drawOverview() {
   context.fillStyle = "#8bccba14";
   context.fill();
   context.beginPath();
-  for (let index = 1; index < boardSize; index++) {
+  for (let index = 1; index < longest; index++) {
     const coord = low + index;
-    line(projectPoint({ ...origin, y: coord }), projectPoint({ ...origin, y: coord, z: high }));
-    line(projectPoint({ ...origin, z: coord }), projectPoint({ ...origin, z: coord, y: high }));
+    if (index < dims.y) line(projectPoint({ ...origin, y: coord }), projectPoint({ ...origin, y: coord, z: high.z }));
+    if (index < dims.z) line(projectPoint({ ...origin, z: coord }), projectPoint({ ...origin, z: coord, y: high.y }));
   }
   context.strokeStyle = "#9bcbc947";
   context.lineWidth = 1;
@@ -928,11 +837,11 @@ function drawOverview() {
 
   for (const axis of axes) {
     const [cross, depth] = axes.filter((other) => other !== axis);
-    for (const a of [low, high]) {
-      for (const b of [low, high]) {
+    for (const a of [low, high[cross]]) {
+      for (const b of [low, high[depth]]) {
         const from = { ...origin, [cross]: a, [depth]: b };
         const start = projectPoint(from);
-        const end = projectPoint({ ...from, [axis]: high });
+        const end = projectPoint({ ...from, [axis]: high[axis] });
         const far = start.depth + end.depth < 0;
         context.beginPath();
         line(start, end);
@@ -948,8 +857,8 @@ function drawOverview() {
   context.textBaseline = "middle";
   for (const axis of axes) {
     const from = projectPoint(origin);
-    const to = projectPoint({ ...origin, [axis]: high });
-    const label = projectPoint({ ...origin, [axis]: high + 0.42 });
+    const to = projectPoint({ ...origin, [axis]: high[axis] });
+    const label = projectPoint({ ...origin, [axis]: high[axis] + 0.42 });
     context.beginPath();
     line(from, to);
     context.strokeStyle = "#acd8cb";
@@ -959,6 +868,18 @@ function drawOverview() {
   }
 
   const route = trail.map(projectPoint);
+  if (designing && !completed) {
+    const radius = Math.max(1.6, Math.min(4.5, edge / longest * .105));
+    for (let x=0;x<dims.x;x++) for (let y=0;y<dims.y;y++) for (let z=0;z<dims.z;z++) {
+      const cell={x,y,z};
+      if (visits.has(point(cell))) continue;
+      const p=projectPoint(cell);
+      context.beginPath();
+      context.arc(p.x,p.y,radius,0,Math.PI*2);
+      context.fillStyle=x===trail.at(-1).x?"#ffcd56":"#ffda8299";
+      context.fill();
+    }
+  }
   const start = route[0];
   const current = route.at(-1);
 
@@ -980,15 +901,6 @@ function drawOverview() {
   context.strokeStyle = "#d0e5de";
   context.lineWidth = 1.2;
   context.stroke();
-  if (puzzleType === "goal") {
-    const goal = projectPoint(goalPosition());
-    context.save();
-    context.translate(goal.x, goal.y);
-    context.rotate(Math.PI / 4);
-    context.fillStyle = "#efb45e";
-    context.fillRect(-3.5, -3.5, 7, 7);
-    context.restore();
-  }
   drawFaceProjections(context, projectPoint, current, width, height);
   drawMovePreview(context, projectPoint, current);
   const scale = Math.min(0.72, Math.max(0.39, current.scale * 0.5));
@@ -1001,74 +913,12 @@ function drawOverview() {
   drawPerson(context, current.x, current.y, scale);
 }
 
-function drawRemainder(context, sheets, projectPoint) {
-  for (const { remainder } of sheets) {
-    for (const wall of [false, true]) {
-      context.beginPath();
-      for (const tile of remainder.tiles) {
-        if (tile.wall !== wall) continue;
-        const [first, ...rest] = tile.corners.map(projectPoint);
-        context.moveTo(first.x, first.y);
-        for (const point of rest) context.lineTo(point.x, point.y);
-        context.closePath();
-      }
-      context.fillStyle = wall ? "#b4cccc62" : "#80afbd12";
-      context.fill();
-      context.lineWidth = 0.7;
-      context.strokeStyle = wall ? "#bad1cc62" : "#90bfca37";
-      context.stroke();
-    }
-    if (remainder.lines.length) strokeMazeEdges(context, remainder.lines, projectPoint, "#b4cccc82", 1.25);
-  }
-}
-
-function drawActiveCrop(context, projectPoint, face, index) {
-  const side = cubeSides[index % cubeSides.length];
-  const rectangle = (v, h, top, right) => [[v, h], [v, right], [top, right], [top, h]]
-    .map(([row, col]) => projectPoint(faceSurfacePoint(side, row, col)));
-  function outline(points) {
-    context.beginPath();
-    context.moveTo(points[0].x, points[0].y);
-    for (const p of points.slice(1)) context.lineTo(p.x, p.y);
-    context.closePath();
-  }
-  context.save();
-  const cropOutline = rectangle(-.5, -.5, maxCoordinate + .5, maxCoordinate + .5);
-  outline(cropOutline);
-  context.fillStyle = "#58b99334";
-  context.fill();
-  for (let i = 0; i < boardSize; i++) {
-    for (let j = 0; j < boardSize; j++) {
-      outline(rectangle(i - .5, j - .5, i + .5, j + .5));
-      if (puzzleType === "goal" && face.cells.has(locationKey(i, j))) {
-        context.fillStyle = "#a8bdbe9e";
-        context.fill();
-      }
-      context.strokeStyle = "#a4dac05c";
-      context.lineWidth = .8;
-      context.stroke();
-    }
-  }
-  if (puzzleType === "coverage") {
-    strokeMazeEdges(context, face.walls.map(edgeLine), ([v, h]) => projectPoint(faceSurfacePoint(side, v, h)), "#beead9", 2);
-  }
-  outline(cropOutline);
-  context.strokeStyle = "#a9f3ca";
-  context.lineWidth = 2.2;
-  context.stroke();
-  outline(face.remainder.corners.map(projectPoint));
-  context.strokeStyle = "#b8d2daca";
-  context.lineWidth = 1;
-  context.stroke();
-  context.restore();
-}
-
 function drawFaceProjections(context, projectPoint, current, width, height) {
   const position = trail.at(-1);
   const projections = cubeSides.map((side, index) => ({
-    ...projectPoint({ ...position, [side.axis]: side.high ? maxCoordinate + 0.5 : -0.5 }),
+    ...projectPoint({ ...position, [side.axis]: side.high ? dims[side.axis] - 0.5 : -0.5 }),
     name: side.name,
-    active: Boolean(level.faces[cubeLayer * cubeSides.length + index]),
+    active: true,
     selected: index === selected % cubeSides.length,
   }));
   projections.sort((a, b) => a.depth - b.depth);
@@ -1117,23 +967,49 @@ function drawFaceProjections(context, projectPoint, current, width, height) {
   context.restore();
 }
 
+let guideEnabled = false;
 function drawMovePreview(context, projectPoint, current) {
   const hint = byId("move-preview");
-  if (editingFaceCrop) {
+  if (!guideEnabled || answerPlayback || completed || trapped) {
     hint.dataset.tone = "";
-    hint.textContent = "拖动 " + sizeLabel(cardSize) + " 原图，让想选的部分移入绿色 " + sizeLabel(boardSize) + " 框。";
+    hint.textContent = "拖拽旋转、滚轮缩放。前后左右跟随镜头。";
     return;
   }
+  const choices = [];
+  context.save();
+  context.setLineDash([]);
+  for (const button of padButtons) {
+    const action = button.dataset.move;
+    const plan = planMove(cameraMove(action));
+    if (!plan.legal) continue;
+    choices.push(actionLabels[action]);
+    const end = projectPoint(plan.target);
+    context.beginPath();
+    context.moveTo(current.x,current.y);
+    context.lineTo(end.x,end.y);
+    context.lineWidth = 5;
+    context.strokeStyle = "#08382e";
+    context.stroke();
+    context.lineWidth = 2.6;
+    context.strokeStyle = "#96ff76";
+    context.stroke();
+    context.beginPath();
+    context.arc(end.x,end.y,6,0,Math.PI*2);
+    context.fillStyle = "#96ff76";
+    context.fill();
+    context.strokeStyle = "#08382e";
+    context.stroke();
+  }
+  context.restore();
   const action = hoveredAction ?? focusedAction;
-  if (!action || answerPlayback || completed) {
-    hint.dataset.tone = "";
-    hint.textContent = mode === "overview" ? "拖拽旋转、滚轮缩放。选中已贴的面后可调整裁切。"
-      : "拖拽旋转、滚轮缩放。悬停方向按钮可预览下一格。";
+  if (!action) {
+    hint.dataset.tone = "good";
+    hint.textContent = "下一步可走　" + choices.join("、");
     return;
   }
-  const { target, outside, blockers } = planMove(cameraMove(action));
-  const blocked = outside || blockers.size > 0;
-  const note = outside ? " · 已到边界"
+  const { target, outside, blockers, repeated, legal } = planMove(cameraMove(action));
+  const blocked = !legal;
+  const note = outside ? " · 已到边界" : repeated ? " · 已走过，不能重入"
     : blockers.size ? " · " + [...blockers.keys()].map((index) => level.faces[index].name).join("、") + "挡路"
     : " · 可通行";
   hint.dataset.tone = blocked ? "error" : "good";
@@ -1154,6 +1030,7 @@ function drawMovePreview(context, projectPoint, current) {
 }
 
 function refresh() {
+  if (designing && !comparison) refreshDesign();
   const current = trail.at(-1);
   cubeFaces.forEach(({ index, button, canvas, shortcut, coords }) => {
     drawMap(canvas, index);
@@ -1170,9 +1047,6 @@ function refresh() {
       control.dataset.hit = isBlocked;
     }
   });
-  layerButtons.forEach((button, layer) => {
-    button.dataset.hit = String(impact ? [...impact.keys()].some((index) => Math.floor(index / cubeSides.length) === layer) : false);
-  });
   netFaces.forEach(({ index, button, canvas }) => {
     const face = level.faces[index];
     drawMap(canvas, index);
@@ -1182,16 +1056,15 @@ function refresh() {
   });
   byId("coords").textContent = point(current);
   byId("moves").textContent = trail.length - 1;
-  byId("coverage-stat").hidden = puzzleType !== "coverage";
-  byId("coverage-count").textContent = visits.size + " / " + boardSize ** 3;
-  byId("goal-legend").hidden = puzzleType === "coverage";
+  byId("coverage-count").textContent = visits.size + " / " + volume;
+  byId("progress").max = volume;
+  byId("progress").value = visits.size;
   const position = "人物 " + point(current);
   overviewCanvas.setAttribute("aria-label", position + "，三维轨迹 " + (trail.length - 1) + " 步，虚线连接六个面的投影点");
   drawOverview();
   const paused = answerPlayback === "paused";
-  padButtons.forEach((button) => { button.disabled = Boolean(answerPlayback) || completed || Boolean(faceCropDrag); });
-  byId("undo").disabled = Boolean(answerPlayback) || trail.length <= 1 || Boolean(faceCropDrag);
-  byId("replay").textContent = answerPlayback ? "停止解答" : "解答";
+  updatePad();
+  byId("replay").textContent = answerPlayback ? "结束演示并重开" : "演示解答";
   byId("answer-controls").hidden = !answerPlayback;
   byId("answer-pause").textContent = paused ? "继续" : "暂停";
   byId("answer-pause").disabled = completed;
@@ -1199,63 +1072,50 @@ function refresh() {
   byId("answer-next").disabled = !paused || completed;
 }
 
-function makeMazeCards() {
-  if (puzzleType === "coverage") return makeCorridorCards();
-  const cells = Array.from({ length: baseBoardSize ** 2 }, (_, index) => [Math.floor(index / baseBoardSize), index % baseBoardSize]);
-  const patterns = difficulty === "hard" ? scatteredMazePatterns(cells) : clusteredMazePatterns(cells);
-  let seed = difficulties[difficulty].seed;
-  for (let last = patterns.length - 1; last > 0; last--) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    const index = Math.floor(seed / 4294967296 * (last + 1));
-    [patterns[last], patterns[index]] = [patterns[index], patterns[last]];
+function updatePad() {
+  if (!trail) return;
+  byId("pad-hint").textContent = guideEnabled ? "深绿色为当前可走方向" : "前后左右跟随镜头";
+  for (const button of padButtons) {
+    const action = button.dataset.move;
+    button.disabled = Boolean(answerPlayback) || completed || trapped;
+    if (!guideEnabled || button.disabled) {
+      delete button.dataset.blocked;
+      button.title = actionLabels[action];
+      continue;
+    }
+    const plan = planMove(cameraMove(action));
+    button.dataset.blocked = String(!plan.legal);
+    button.title = actionLabels[action] + (plan.outside ? " · 边界" : plan.repeated ? " · 已走过" : plan.blockers.size ? " · 有墙" : " · 可通行");
   }
-  const scaled = patterns.map(scaleMazePattern);
-  const edge = boardSize - 1;
-  return Array.from({ length: 50 }, (_, index) => {
-    const example = quadrantCrop((index * 3 + 1) % 4);
-    const sides = [0, 1].map((side) => {
-      const reference = cropOnSide(example, side);
-      return [0, 1, 2, 3].flatMap((quadrant) => {
-        const { row, col } = quadrantCrop(quadrant);
-        const sample = row === reference.row && col === reference.col;
-        const pattern = scaled[(index * 2 + side + (sample ? 0 : (quadrant + 1) * 23)) % scaled.length];
-        // Keep the hard obstacles separated where quadrants meet on a printed sheet.
-        const keepSeamsClear = difficulty === "hard" && !sample;
-        const flipRows = keepSeamsClear && pattern.some(([v]) => v === (row === 0 ? 0 : edge));
-        const flipColumns = keepSeamsClear && pattern.some(([, h]) => h === (col === 0 ? edge : 0));
-        const bottom = cardSize - row - boardSize;
-        return pattern.map(([v, h]) => [bottom + (flipRows ? edge - v : v), col + (flipColumns ? edge - h : h)]);
-      });
-    });
-    return { id: index + 1, sides, example };
-  });
 }
-
-function corridorTour() {
-  const key = boardSize + ":" + difficulty;
-  if (corridorTourCache?.key === key) return corridorTourCache.tour;
-  const size = boardSize, last = size - 1, area = size ** 2, total = size ** 3;
+function corridorTour(seed, version) {
+  const { x: height, y: lengthY, z: depth } = dims;
+  const limits = [height, lengthY, depth];
+  const area = lengthY * depth, total = volume;
+  const planeAreas = [area, height * depth, height * lengthY];
   const path = new Int32Array(total), positionInPath = new Int32Array(total);
-  const axes = [area, size, 1];
+  const axes = [area, depth, 1];
   const axisBetween = (a, b) => axes.indexOf(Math.abs(a - b));
-  const decode = (cell) => [Math.floor(cell / area), Math.floor(cell / size) % size, cell % size];
+  const decode = (cell) => [Math.floor(cell / area), Math.floor(cell / depth) % lengthY, cell % depth];
   const projectIndex = (cell, plane) => {
     if (plane === 0) return cell % area;
-    if (plane === 1) return Math.floor(cell / area) * size + cell % size;
-    return Math.floor(cell / size);
+    if (plane === 1) return Math.floor(cell / area) * depth + cell % depth;
+    return Math.floor(cell / depth);
   };
   const projectedEdge = (a, b, plane) => {
     const first = projectIndex(a, plane), second = projectIndex(b, plane);
-    return Math.min(first, second) * area + Math.max(first, second);
+    return Math.min(first, second) * planeAreas[plane] + Math.max(first, second);
   };
   let length = 0;
-  for (let z = 0; z < size; z++) {
-    for (let row = 0; row < size; row++) {
-      for (let col = 0; col < size; col++) {
-        const x = z % 2 ? last - row : row;
-        const column = z % 2 ? last - col : col;
-        const y = x % 2 ? last - column : column;
-        const cell = x * area + y * size + z;
+  // Vary the initial sweep on small boards, preserving the original fixed examples.
+  const orders = [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
+  const [r,c,l] = orders[seed === difficulties[difficulty].seed ? 0 : seed % orders.length];
+  for (let layer = 0; layer < limits[l]; layer++) {
+    for (let row = 0; row < limits[r]; row++) {
+      for (let col = 0; col < limits[c]; col++) {
+        const rr = layer % 2 ? limits[r] - 1 - row : row;
+        const cc = (layer + rr) % 2 ? limits[c] - 1 - col : col;
+        const cell = rr * axes[r] + cc * axes[c] + layer * axes[l];
         positionInPath[cell] = length;
         path[length++] = cell;
       }
@@ -1263,29 +1123,38 @@ function corridorTour() {
   }
 
   const axisUses = [0, 0, 0];
-  const projectionUses = axes.map(() => new Uint16Array(area ** 2));
+  const projectionUses = planeAreas.map(n => new Uint16Array(n ** 2));
+  const openings = [0, 0, 0];
   function countEdge(a, b, axis, delta) {
     axisUses[axis] += delta;
     for (let plane = 0; plane < 3; plane++) {
-      if (plane !== axis) projectionUses[plane][projectedEdge(a, b, plane)] += delta;
+      if (plane === axis) continue;
+      const key = projectedEdge(a, b, plane);
+      const uses = projectionUses[plane];
+      if (!uses[key]) openings[plane]++;
+      uses[key] += delta;
+      if (!uses[key]) openings[plane]--;
     }
   }
   for (let i = 1; i < total; i++) countEdge(path[i - 1], path[i], axisBetween(path[i - 1], path[i]), 1);
-  let seed = difficulties[difficulty].seed;
   const random = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
   // Link the endpoint to a neighboring cell already on the route and reverse the
   // suffix. The route stays connected and still visits each cell exactly once.
-  for (let turn = 0; turn < Math.min(total * 18, 22000); turn++) {
+  const bestPath = path.slice();
+  let bestQuality = -Infinity, corners = 0;
+  for (let i = 2; i < total; i++) corners += Number(axisBetween(path[i-2],path[i-1]) !== axisBetween(path[i-1],path[i]));
+  const cycles = Math.min(total * 140, 42000);
+  for (let turn = 0; turn < cycles; turn++) {
     const end = path[total - 1], coords = decode(end);
     const endAxis = axisBetween(path[total - 2], end);
     let best = null;
     for (let added = 0; added < 3; added++) {
       for (const delta of [-1, 1]) {
         const coord = coords[added] + delta;
-        if (coord < 0 || coord >= size) continue;
+        if (coord < 0 || coord >= limits[added]) continue;
         const cell = end + delta * axes[added], pivot = positionInPath[cell];
         if (pivot >= total - 2) continue;
         const next = path[pivot + 1], removed = axisBetween(cell, next);
@@ -1299,9 +1168,9 @@ function corridorTour() {
           if (plane !== added && projectionUses[plane][projectedEdge(cell, end, plane)] === 0) extraOpenings++;
         }
         const balance = (axisUses[removed] - axisUses[added]) / total;
-        // Once the directions are mixed, favor preserving more walls on the faces.
-        const score = bends * .34 + balance * 1.1 - (turn > total * 1.5 ? 1.25 * extraOpenings : 0) + random();
-        if (!best || score > best.score) best = { pivot, removed, added, score };
+        // Prefer turns that reuse existing passages in the three projections.
+        const score = bends * .22 + balance * 1.5 - 0.65 * extraOpenings + random();
+        if (!best || score > best.score) best = { pivot, removed, added, score, bends };
       }
     }
     if (!best) break;
@@ -1315,51 +1184,63 @@ function corridorTour() {
       positionInPath[first] = j;
       positionInPath[second] = i;
     }
+    corners += best.bends;
+    // A connected projection needs at least area - 1 passages. Penalize
+    // additional passages, particularly on the sparsest face.
+    const excess = openings.map((n, i) => n - planeAreas[i] + 1);
+    let quality = Math.min(corners, total * .73) * (1.25 * Math.cbrt(150 / total)) - excess[0] - excess[1] - excess[2] - Math.max(...excess) * .8;
+    if (version === 3 && Math.min(...limits) === 2) {
+      // On narrow boards, keep enough unused edges for distinct opposite faces.
+      for (let i=0;i<3;i++) {
+        const capacity=(limits[(i+1)%3]-1)*(limits[(i+2)%3]-1);
+        quality -= 12*Math.max(0,Math.min(capacity,2)-(capacity-excess[i]));
+      }
+    }
+    if (quality > bestQuality) {
+      bestQuality = quality;
+      bestPath.set(path);
+    }
   }
-  const tour = Array.from(path, (cell) => {
+  const tour = Array.from(bestPath, (cell) => {
     const [x, y, z] = decode(cell);
     return { x, y, z };
   });
-  corridorTourCache = { key, tour };
   return tour;
 }
 
 function orientCell(index, [v, h]) {
   const { rows, columns } = faceMirroring(index);
-  return [rows ? maxCoordinate - v : v, columns ? maxCoordinate - h : h];
+  const [height, width] = faceSize(cubeSides[index % cubeSides.length].plane);
+  return [rows ? height - 1 - v : v, columns ? width - 1 - h : h];
 }
 
-function makeCorridorCards() {
-  const tour = corridorTour();
+function makeCorridorCards(tour, seed, version) {
   const protectedEdges = Object.fromEntries(Object.entries(mapAxes).map(([plane, [v, h]]) => {
     const edges = new Map();
     for (let i = 1; i < tour.length; i++) {
       const from = [tour[i - 1][v], tour[i - 1][h]], to = [tour[i][v], tour[i][h]];
       if (from[0] === to[0] && from[1] === to[1]) continue;
-      edges.set(edgeKey(from, to, boardSize), [from, to]);
+      edges.set(edgeKey(from, to, longest), [from, to]);
     }
     return [plane, [...edges.values()]];
   }));
-  const allEdges = [];
-  for (let v = 0; v < cardSize; v++) {
-    for (let h = 0; h < cardSize; h++) {
-      if (v + 1 < cardSize) allEdges.push([v, h, v + 1, h]);
-      if (h + 1 < cardSize) allEdges.push([v, h, v, h + 1]);
-    }
-  }
-  const openingRate = { easy: .34, normal: .18, hard: .05 }[difficulty];
-  let seed = difficulties[difficulty].seed;
+  const openingRate = version === 1 ? { easy: .12, normal: .025, hard: 0 }[difficulty] : 0;
   const random = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  return Array.from({ length: 50 }, (_, index) => {
-    const example = quadrantCrop((index * 3 + 1) % 4);
-    const slot = index % cubeSides.length;
-    const sides = [0, 1].map((inside) => {
-      const { row, col } = cropOnSide(example, inside);
-      const bottom = cardSize - row - boardSize;
-      const parent = Array.from({ length: cardSize ** 2 }, (_, cell) => cell);
+  return cubeSides.map(({ plane }, index) => {
+    const [height, width] = faceSize(plane);
+    const allEdges = [];
+    for (let v = 0; v < height; v++) {
+      for (let h = 0; h < width; h++) {
+        if (v + 1 < height) allEdges.push([v, h, v + 1, h]);
+        if (h + 1 < width) allEdges.push([v, h, v, h + 1]);
+      }
+    }
+    const slot = index;
+    const sides = (version < 3 ? [0, 1] : [0]).map((inside) => {
+      const parent = Array.from({ length: width * height }, (_, cell) => cell);
       function root(cell) {
         while (parent[cell] !== cell) {
           parent[cell] = parent[parent[cell]];
@@ -1368,18 +1249,15 @@ function makeCorridorCards() {
         return cell;
       }
       function link(a, b) {
-        const first = root(a[0] * cardSize + a[1]), second = root(b[0] * cardSize + b[1]);
+        const first = root(a[0] * width + a[1]), second = root(b[0] * width + b[1]);
         if (first === second) return false;
         parent[first] = second;
         return true;
       }
       const open = new Set();
       for (const pair of protectedEdges[cubeSides[slot].plane]) {
-        const [a, b] = pair.map((cell) => {
-          const [v, h] = orientCell(slot + inside * cubeSides.length, cell);
-          return [bottom + v, col + h];
-        });
-        open.add(edgeKey(a, b, cardSize));
+        const [a, b] = pair.map((cell) => orientCell(slot + inside * cubeSides.length, cell));
+        open.add(edgeKey(a, b, longest));
         link(a, b);
       }
       // Join the remaining cells in random order, then open extra passages by difficulty.
@@ -1391,615 +1269,347 @@ function makeCorridorCards() {
       const walls = [];
       for (const edge of candidates) {
         const a = edge.slice(0, 2), b = edge.slice(2);
-        if (open.has(edgeKey(a, b, cardSize)) || link(a, b) || random() < openingRate) continue;
+        if (open.has(edgeKey(a, b, longest)) || link(a, b) || random() < openingRate) continue;
         walls.push(edge);
       }
       return walls;
     });
-    return { id: index + 1, sides, example };
+    return sides;
   });
 }
 
-function clusteredMazePatterns(cells) {
-  const middle = cells.filter(([v, h]) => v >= 2 && v <= 3 && h >= 2 && h <= 3);
-  const barriers = difficulty === "easy" ? [[]] : [
-    [[1, 2], [1, 3]],
-    [[4, 2], [4, 3]],
-    [[2, 1], [3, 1]],
-    [[2, 4], [3, 4]],
-  ];
-  const edge = baseBoardSize - 1;
-  const minimumCornerDistance = difficulty === "easy" ? 0 : 1;
-  const extraWalls = cells.filter((cell) => {
-    const [v, h] = cell;
-    const cornerDistance = Math.min(v, edge - v) + Math.min(h, edge - h);
-    return !middle.includes(cell) && cornerDistance > minimumCornerDistance;
-  });
-  // Offset barriers and vary the central gap while keeping the corner approaches open.
-  return middle.flatMap((_, gap) => {
-    const center = middle.filter((_, index) => index !== gap);
-    return barriers.flatMap((barrier) => extraWalls
-      .filter(([v, h]) => !barrier.some(([bv, bh]) => v === bv && h === bh))
-      .map((cell) => [...center, ...barrier, cell]));
-  });
-}
-
-function scatteredMazePatterns(cells) {
-  const edge = baseBoardSize - 1;
-  const candidates = cells.filter(([v, h]) => Math.min(v, edge - v) + Math.min(h, edge - h) > 1);
-  const anchors = cells.filter(([v, h]) => (v === 1 || v === edge - 1) && (h === 1 || h === edge - 1));
-  const patterns = [];
-
-  // Shared, separated anchor cells leave gaps when the twelve projections overlap.
-  function addWalls(start, walls, anchorCount, hasEdgeWall) {
-    if (walls.length === 5) {
-      if (anchorCount >= 3) patterns.push(walls);
-      return;
-    }
-    for (let index = start; index < candidates.length; index++) {
-      const cell = candidates[index];
-      const [v, h] = cell;
-      const onEdge = v === 0 || v === edge || h === 0 || h === edge;
-      if ((hasEdgeWall && onEdge) || walls.some(([wv, wh]) => Math.abs(v - wv) + Math.abs(h - wh) === 1)) continue;
-      addWalls(index + 1, [...walls, cell], anchorCount + Number(anchors.includes(cell)), hasEdgeWall || onEdge);
-    }
-  }
-
-  addWalls(0, [], 0, false);
-  return patterns;
-}
-
-function scaleMazePattern(pattern) {
-  const walls = new Set(pattern.map(([v, h]) => v * baseBoardSize + h));
-  const sourceCells = Array.from({ length: boardSize }, (_, i) => {
-    const numerator = (2 * i + 1) * baseBoardSize;
-    const first = Math.floor((numerator - 1) / (2 * boardSize));
-    const last = Math.floor(numerator / (2 * boardSize));
-    // Keep the wall layout intact at grid boundaries in the two higher tiers.
-    if (difficulty !== "easy") return [last];
-    return first === last ? [first] : [first, last];
-  });
-  const scaled = [];
-  for (let v = 0; v < boardSize; v++) {
-    for (let h = 0; h < boardSize; h++) {
-      // Easy mode keeps a boundary wall only when both neighboring cells are walls.
-      if (sourceCells[v].every((row) => sourceCells[h].every((col) => walls.has(row * baseBoardSize + col)))) {
-        scaled.push([v, h]);
-      }
-    }
-  }
-  return scaled;
-}
-
-function quadrantCrop(index) {
-  return { row: Math.floor(index / 2) * boardSize, col: index % 2 * boardSize };
-}
-
-function cropOnSide({ row, col }, side) {
-  return { row, col: side === 1 ? cropLimit - col : col };
-}
-
-function cutWalls(walls, placement, side) {
-  const { row, col } = cropOnSide(placement, side);
-  const bottom = cardSize - row - boardSize;
-  const inside = (v, h) => v >= bottom && v < bottom + boardSize && h >= col && h < col + boardSize;
-  if (puzzleType === "coverage") {
-    return walls.filter(([v, h, endV, endH]) => inside(v, h) && inside(endV, endH))
-      .map(([v, h, endV, endH]) => [v - bottom, h - col, endV - bottom, endH - col]);
-  }
-  return walls
-    .filter(([v, h]) => inside(v, h))
-    .map(([v, h]) => [v - bottom, h - col]);
-}
-
-function cropLabel(placement, side = 0) {
-  const { row, col } = cropOnSide(placement, side);
-  return "第 " + (row + 1) + "–" + (row + boardSize) + " 行 · 第 " + (col + 1) + "–" + (col + boardSize) + " 列";
-}
-
-function drawCrop(canvas, walls, placement, side) {
-  const width = 168;
-  const { context, cell } = drawMazeSurface(canvas, width, walls, "#809c98", { size: cardSize });
-  const { row, col } = cropOnSide(placement, side);
-  const x = col * cell;
-  const y = row * cell;
-  const size = boardSize * cell;
-  context.fillStyle = "#13252ba8";
-  context.fillRect(0, 0, width, y);
-  context.fillRect(0, y + size, width, width - y - size);
-  context.fillRect(0, y, x, size);
-  context.fillRect(x + size, y, width - x - size, size);
-  context.strokeStyle = "#a9f3ca";
-  context.lineWidth = 2.5;
-  context.strokeRect(x + 1.25, y + 1.25, size - 2.5, size - 2.5);
-}
-
-function drawCropExample() {
-  const card = mazeCards[0];
-  ["front", "back"].forEach((name, side) => {
-    drawCrop(byId("example-" + name), card.sides[side], card.example, side);
-    drawMazeSurface(byId("example-cut-" + name), 120, cutWalls(card.sides[side], card.example, side), "#809c98");
-    byId("example-" + name + "-caption").textContent =
-      (side === 0 ? "#01 正面" : "#01 背面") + " · " + cropLabel(card.example, side);
-  });
-}
-
-function currentPlacement() {
-  return pendingCard ?? placements[focusedSlot];
-}
-
-function setCrop(row, col) {
-  const current = currentPlacement();
-  if (!current) return;
-  const cropped = {
-    id: current.id,
-    row: Math.max(0, Math.min(cropLimit, row)),
-    col: Math.max(0, Math.min(cropLimit, col)),
-  };
-  if (cropped.row === current.row && cropped.col === current.col) return;
-  if (pendingCard) pendingCard = cropped;
-  else placements[focusedSlot] = cropped;
-  refreshPlacement();
-}
-
-function bindCrop(canvas, side) {
-  let drag;
-  const gridCell = (event) => {
-    const bounds = canvas.getBoundingClientRect();
-    return {
-      row: Math.floor((event.clientY - bounds.top) * cardSize / bounds.height),
-      col: Math.floor((event.clientX - bounds.left) * cardSize / bounds.width),
-    };
-  };
-  const update = (row, col) => setCrop(row, side === 1 ? cropLimit - col : col);
-  canvas.addEventListener("pointerdown", (event) => {
-    const current = currentPlacement();
-    if (!current || event.button !== 0 || drag) return;
-    stopSetupDemo();
-    const cell = gridCell(event);
-    const crop = cropOnSide(current, side);
-    const row = cell.row - crop.row;
-    const col = cell.col - crop.col;
-    const grabbed = row >= 0 && row < boardSize && col >= 0 && col < boardSize;
-    const center = Math.floor((boardSize - 1) / 2);
-    drag = { id: event.pointerId, size: cardSize, row: grabbed ? row : center, col: grabbed ? col : center };
-    canvas.setPointerCapture(event.pointerId);
-    update(cell.row - drag.row, cell.col - drag.col);
-  });
-  canvas.addEventListener("pointermove", (event) => {
-    if (drag?.id !== event.pointerId || drag.size !== cardSize) return;
-    const cell = gridCell(event);
-    update(cell.row - drag.row, cell.col - drag.col);
-  });
-  for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
-    canvas.addEventListener(name, (event) => {
-      if (drag?.id === event.pointerId) drag = null;
-    });
-  }
-}
-
-function cardLabel(id) {
-  return "#" + String(id).padStart(2, "0");
-}
-
-function buildOnsiteSetup() {
-  const library = byId("card-library");
-  for (const card of mazeCards) {
-    const button = node("button", "maze-card");
-    button.type = "button";
-    button.dataset.card = String(card.id);
-    const heading = node("span", "card-heading");
-    const placed = node("small");
-    heading.append(node("strong", "", cardLabel(card.id)), placed);
-    const previews = node("span", "card-maps");
-    previews.setAttribute("aria-hidden", "true");
-    const canvases = [node("canvas"), node("canvas")];
-    previews.append(...canvases);
-    button.append(heading, previews);
-    button.addEventListener("click", () => {
-      stopSetupDemo();
-      const attached = placements.find((placement) => placement?.id === card.id);
-      const center = Math.floor(cropLimit / 2);
-      pendingCard = pendingCard?.id === card.id ? null
-        : { ...(attached ?? { id: card.id, row: center, col: center }) };
-      refreshPlacement(pendingCard ? "已选 " + cardLabel(card.id) + "。先框出 " + sizeLabel(boardSize) + "，再点击要贴的面位。" : "点一张图，再选取要贴的区域。");
-    });
-    cardControls.push({ button, placed, canvases, id: card.id });
-    library.append(button);
-  }
-
-  const net = byId("placement-net");
-  cubeSides.forEach((side, index) => {
-    const slot = netSlots[index];
-    const button = node("button", "placement-face");
-    button.type = "button";
-    button.style.gridColumn = String(slot.col);
-    button.style.gridRow = String(slot.row);
-    const label = node("small");
-    button.append(node("strong", "", side.name + "面"), label);
-    button.addEventListener("click", () => {
-      stopSetupDemo();
-      placeCard(index);
-    });
-    placementControls.push({ button, label });
-    net.append(button);
-  });
-  for (const id of ["crop-row", "crop-col"]) {
-    const select = byId(id);
-    select.addEventListener("change", () => {
-      stopSetupDemo();
-      setCrop(Number(byId("crop-row").value), Number(byId("crop-col").value));
-    });
-  }
-  bindCrop(byId("card-front"), 0);
-  bindCrop(byId("card-back"), 1);
-  refreshSetupControls();
-}
-
-function refreshSetupControls() {
-  const face = sizeLabel(boardSize);
-  const original = sizeLabel(cardSize);
-  const label = difficulties[difficulty].label;
-  byId("size-intro").textContent = "从 " + original + " 双面图裁出 " + face + "，贴齐立方体后"
-    + (puzzleType === "coverage" ? "走遍内部每一格。" : "挑战内外十二面。");
-  byId("size-example-title").textContent = label + "例题 · 从 " + original + " 图裁出 " + face;
-  byId("size-example-placement").textContent = "裁出的两张 " + face + " 图贴到前外和前内";
-  byId("size-library-title").textContent = label + " · " + original + " 双面迷宫图";
-  byId("size-library-help").textContent = "从 50 张中选图，裁出一块 " + face + "，再点面位贴上。缩略图左为正面，右为背面。";
-  byId("size-placement-help").textContent = "每面贴一块 " + face + "。正面朝外，背面朝内。";
-  byId("size-front-label").textContent = "正面 · " + original;
-  byId("size-back-label").textContent = "背面 · " + original;
-  for (const id of ["crop-row", "crop-col"]) {
-    const select = byId(id);
-    select.replaceChildren();
-    for (let i = 0; i <= cropLimit; i++) {
-      const option = node("option", "", String(i + 1));
-      option.value = String(i);
-      select.append(option);
-    }
-  }
-  for (const { id, canvases } of cardControls) {
-    const card = mazeCards[id - 1];
-    canvases.forEach((canvas, side) => drawMazeSurface(canvas, cardSize * 6, card.sides[side], "#809c98", { size: cardSize }));
-  }
-  drawCropExample();
-}
-
-function changeBoardSize(nextSize) {
-  if (!Number.isInteger(nextSize) || nextSize < baseBoardSize || nextSize > maxBoardSize || nextSize === boardSize) return;
-  const draft = pendingCard;
-  const ratio = nextSize / boardSize;
-  const resizeCrop = (placement) => placement && {
-    id: placement.id,
-    row: Math.round(placement.row * ratio),
-    col: Math.round(placement.col * ratio),
-  };
-  openOnsiteSetup();
-  boardSize = nextSize;
-  cardSize = nextSize * 2;
-  cropLimit = cardSize - boardSize;
-  maxCoordinate = boardSize - 1;
-  mazeCards = makeMazeCards();
-  placements.forEach((placement, i) => { placements[i] = resizeCrop(placement); });
-  pendingCard = resizeCrop(draft);
-  refreshSetupControls();
-  refreshPlacement("立方体每面已调为 " + sizeLabel(boardSize) + "，双面原图已扩大为 " + sizeLabel(cardSize) + "。");
-}
-
-function changeDifficulty(nextDifficulty) {
-  if (!Object.hasOwn(difficulties, nextDifficulty) || nextDifficulty === difficulty) return;
-  openOnsiteSetup();
-  difficulty = nextDifficulty;
-  mazeCards = makeMazeCards();
-  placements.fill(null);
-  focusedSlot = 0;
-  byId("card-library").scrollTop = 0;
-  refreshSetupControls();
-  refreshPlacement("已切换到" + difficulties[difficulty].label + "。请重新选图、贴面，或载入本档例题。");
-}
-
-byId("puzzle-type").addEventListener("change", (event) => {
-  const next = event.target.value;
-  if (next === puzzleType || !["goal", "coverage"].includes(next)) return;
-  openOnsiteSetup();
-  puzzleType = next;
-  mazeCards = makeMazeCards();
-  placements.fill(null);
-  focusedSlot = 0;
-  byId("card-library").scrollTop = 0;
-  refreshSetupControls();
-  refreshPlacement(next === "coverage" ? "已切换到走遍迷宫。格线上的墙会拦住跨格移动。" : "已切换到抵达终点。请选择碎片图。");
-});
-
-function refreshPlacement(message = "", tone = "") {
-  const filled = placements.filter(Boolean).length;
-  byId("placement-heading").textContent = "已贴 " + filled + " / 6 面";
-  byId("start-onsite").disabled = filled !== cubeSides.length;
-  byId("remove-card").disabled = placements[focusedSlot] === null;
-  cardControls.forEach(({ button, placed, id }) => {
-    const slot = placements.findIndex((placement) => placement?.id === id);
-    const name = slot < 0 ? "" : cubeSides[slot].name + "面";
-    button.dataset.used = String(slot >= 0);
-    button.setAttribute("aria-pressed", String(id === pendingCard?.id));
-    button.setAttribute("aria-label", cardLabel(id) + " " + sizeLabel(cardSize) + " 双面迷宫图" + (name ? "，已贴" + name : ""));
-    placed.textContent = name;
-  });
-  placementControls.forEach(({ button, label }, index) => {
-    const placement = placements[index];
-    button.dataset.filled = String(placement !== null);
-    button.setAttribute("aria-pressed", String(index === focusedSlot));
-    label.textContent = placement ? cardLabel(placement.id) : "空面";
-    button.title = placement ? cropLabel(placement) : "";
-  });
-
-  const preview = currentPlacement();
-  byId("placement-preview").hidden = preview === null;
-  if (preview) {
-    const card = mazeCards[preview.id - 1];
-    byId("preview-card-name").textContent = cardLabel(preview.id) + " · " + cropLabel(preview);
-    byId("crop-row").value = String(preview.row);
-    byId("crop-col").value = String(preview.col);
-    drawCrop(byId("card-front"), card.sides[0], preview, 0);
-    drawCrop(byId("card-back"), card.sides[1], preview, 1);
-  }
-  const info = byId("onsite-status");
-  info.dataset.tone = tone;
-  info.textContent = message || (pendingCard ? "选好裁切框后，点击要贴的面位。" : "可以继续调整当前面上的裁切区域。");
-}
-
-function placeCard(slot) {
-  focusedSlot = slot;
-  const name = cubeSides[slot].name + "面";
-  if (pendingCard === null) {
-    const message = placements[slot]
-      ? "已选中" + name + "。拖动绿框可调整裁切，或选另一张图来替换。"
-      : "已选中" + name + "。选一张图并裁好，再点此面贴上。";
-    refreshPlacement(message);
-    return;
-  }
-
-  const placement = pendingCard;
-  const previousSlot = placements.findIndex((item) => item?.id === placement.id);
-  if (previousSlot >= 0 && previousSlot !== slot) placements[previousSlot] = placements[slot];
-  placements[slot] = placement;
-  pendingCard = null;
-  refreshPlacement(cardLabel(placement.id) + " 的 " + sizeLabel(boardSize) + " 区域已贴到" + name + "。");
-}
-
-function openOnsiteSetup() {
-  if (faceCropDrag) finishFaceCrop(false);
-  editingFaceCrop = false;
-  updateFaceCropControls();
-  stopSetupDemo();
-  stopPlayback();
-  mode = "setup";
-  if (!cardControls.length) buildOnsiteSetup();
-  pendingCard = null;
-  updateMode();
-  refreshPlacement("选一张 " + sizeLabel(cardSize) + " 图，框出一块 " + sizeLabel(boardSize) + "，再点面位贴上。");
-}
-
-function updateMode() {
-  byId("onsite-setup").hidden = mode !== "setup";
-  byId("game-layout").hidden = mode === "setup";
-  byId("game-layout").dataset.preview = String(mode === "overview");
-  byId("edit-placement").hidden = mode !== "onsite";
-  byId("play-controls").hidden = mode === "overview";
-  byId("answer").hidden = mode === "overview";
-  byId("start-from-overview").hidden = mode !== "overview";
-  byId("start-from-overview").disabled = placements.some((placement) => !placement);
-  const toggle = byId("toggle-setup-overview");
-  toggle.hidden = mode === "onsite";
-  toggle.setAttribute("aria-pressed", String(mode === "overview"));
-  toggle.textContent = mode === "overview" ? "返回拼图" : "查看三维总览";
-}
-
-function toggleSetupOverview() {
-  if (mode === "overview") {
-    if (faceCropDrag) finishFaceCrop(false);
-    editingFaceCrop = false;
-    mode = "setup";
-    updateMode();
-    refreshPlacement();
-    return;
-  }
-  if (mode !== "setup") return;
-  stopSetupDemo();
-  mode = "overview";
-  startLevel({
-    title: "拼图预览",
-    brief: "已贴 " + placements.filter(Boolean).length + " / 6 面。可随时返回拼图。",
-    faces: createOnsiteFaces(),
-    route: null,
-  });
-}
-
-function createOnsiteFaces() {
-  return [0, 1].flatMap((inside) => placements.map((placement, slot) =>
-    createOnsiteFace(slot + inside * cubeSides.length, placement),
-  ));
-}
-
-function createOnsiteFace(index, placement) {
+function createFace(index, boards) {
   const side = cubeSides[index % cubeSides.length];
   const inside = Number(index >= cubeSides.length);
-  const name = side.name + (inside ? "内" : "外");
-  if (!placement) return { name, plane: side.plane, walls: [] };
-  const card = mazeCards[placement.id - 1];
+  const name = side.name + "面";
+  const board = boards[index % cubeSides.length];
   const orient = (cell) => orientCell(index, cell);
-  const walls = cutWalls(card.sides[inside], placement, inside).map((wall) =>
-    puzzleType === "coverage" ? [...orient(wall.slice(0, 2)), ...orient(wall.slice(2))] : orient(wall));
-  const remainder = buildRemainder(side, card.sides[inside], cropOnSide(placement, inside), orient);
-  return { name, plane: side.plane, cardId: card.id, walls, remainder };
+  const walls = board[inside].map((wall) =>
+    [...orient(wall.slice(0, 2)), ...orient(wall.slice(2))]);
+  return { name, plane: side.plane, walls };
 }
 
 function faceSurfacePoint(side, row, col) {
   const [vertical, horizontal] = mapAxes[side.plane];
-  return { [side.axis]: side.high ? maxCoordinate + 0.5 : -0.5, [vertical]: row, [horizontal]: col };
-}
-
-function buildRemainder(side, walls, crop, orient) {
-  const bottom = cardSize - crop.row - boardSize;
-  const at = (v, h) => {
-    const [row, col] = orient([v - bottom, h - crop.col]);
-    return faceSurfacePoint(side, row, col);
-  };
-  const rectangle = (v, h, highV, highH) => [at(v, h), at(v, highH), at(highV, highH), at(highV, h)];
-  const blocked = new Set(puzzleType === "coverage" ? [] : walls.map(([v, h]) => v * cardSize + h));
-  const tiles = [];
-  for (let v = 0; v < cardSize; v++) {
-    for (let h = 0; h < cardSize; h++) {
-      if (v >= bottom && v < bottom + boardSize && h >= crop.col && h < crop.col + boardSize) continue;
-      tiles.push({
-        wall: blocked.has(v * cardSize + h),
-        corners: rectangle(v - .5, h - .5, v + .5, h + .5),
-      });
-    }
-  }
-  const inCrop = (v, h) => v >= bottom && v < bottom + boardSize && h >= crop.col && h < crop.col + boardSize;
-  const lines = puzzleType === "coverage" ? walls
-    .filter(([v, h, endV, endH]) => !inCrop(v, h) || !inCrop(endV, endH))
-    .map((wall) => edgeLine(wall).map(([v, h]) => at(v, h))) : [];
-  return { tiles, lines, corners: rectangle(-.5, -.5, cardSize - .5, cardSize - .5) };
+  return { [side.axis]: side.high ? dims[side.axis] - 0.5 : -0.5, [vertical]: row, [horizontal]: col };
 }
 
 function setWallCells(faces) {
   faces.forEach((face) => {
-    face.cells = new Set(face.walls.map(([v, h, endV, endH]) => puzzleType === "coverage"
-      ? edgeKey([v, h], [endV, endH], boardSize) : locationKey(v, h)));
+    face.cells = new Set(face.walls.map(([v, h, endV, endH]) =>
+      edgeKey([v, h], [endV, endH], longest)));
   });
 }
 
-function solveMaze(faces) {
-  const start = { x: 0, y: 0, z: 0 };
-  const queue = [{ position: start, route: "" }];
-  const visited = new Set([point(start)]);
-  for (let index = 0; index < queue.length; index++) {
-    const { position, route } = queue[index];
-    if (reachedGoal(position)) return route;
-    for (const [key, movement] of Object.entries(direction)) {
-      const next = moveTarget(position, movement);
-      const coord = next[movement.axis];
-      if (coord < 0 || coord > maxCoordinate) continue;
-      const id = point(next);
-      if (visited.has(id) || faces.some((face) => blockedProjection(face, next, movement.axis))) continue;
-      visited.add(id);
-      queue.push({ position: next, route: route + key });
-    }
+// Verify the actual player moves against all six faces.
+function validRoute(faces, route) {
+  if (route.length !== volume - 1) return false;
+  let at = { x: 0, y: 0, z: 0 };
+  const seen = new Set([point(at)]);
+  for (const key of route) {
+    const move = direction[key];
+    if (!move) return false;
+    const next = moveTarget(at, move);
+    if (next[move.axis] < 0 || next[move.axis] >= dims[move.axis] ||
+        seen.has(point(next)) || faces.some(face => moveCollision(face, at, next))) return false;
+    seen.add(point(next));
+    at = next;
   }
-  return null;
+  return seen.size === volume;
 }
 
-function solveCoverage(faces) {
+// Compare each face in projection coordinates and as displayed. Older codes
+// reproduce their original walls before merging both layers into one face.
+// Maximum requires six distinct layouts in all comparisons, including
+// the canonical form under rotations, reflections and transposition.
+const distinctFacesScore = 2 * 6 * (20 + 20 + 1);
+function shape(face, mirrorRows, mirrorCols, transpose) {
+  const [h,w] = faceSize(face.plane);
+  function cell(r,c) {
+    if (mirrorRows) r = h-1-r;
+    if (mirrorCols) c = w-1-c;
+    return transpose ? c*h+r : r*w+c;
+  }
+  const keys = face.walls.map(([r,c,s,d]) => {
+    const a=cell(r,c), b=cell(s,d);
+    return Math.min(a,b)*h*w + Math.max(a,b);
+  });
+  return (transpose ? w+"x"+h : h+"x"+w)+":"+keys.sort((a,b)=>a-b).join(",");
+}
+function distributeWalls(faces, seed) {
+  const rand = () => (seed = (Math.imul(seed,1664525)+1013904223)>>>0) / 4294967296;
+  const groups = Object.keys(mapAxes).map(plane => {
+    const group = faces.filter(f => f.plane === plane);
+    return { group, edges: group[0].walls.slice() };
+  });
+  let best, bestScore = -1;
+  for (let trial=0;trial<16;trial++) {
+    for (const {group,edges} of groups) {
+      for (let j=edges.length-1;j>0;j--) {
+        const k=Math.floor(rand()*(j+1));
+        [edges[j],edges[k]]=[edges[k],edges[j]];
+      }
+      group.forEach(f=>{f.walls=[]});
+      // Bits select which of the opposite faces receive a wall.
+      const masks = group.length === 2 ? [1,2,3,3,1,2,3,3] : [5,10,9,6,7,11,13,14];
+      const flip=rand()<.5;
+      edges.forEach((wall,j)=>{
+        let mask = masks[j%8];
+        if (group.length === 2 && edges.length === 2 && j === 1 && trial % 2) mask = 3;
+        if (j>=4 && rand() < ({easy:.22,normal:.09,hard:0})[difficulty]) return;
+        if (flip) mask=((mask&5)<<1)|((mask&10)>>1);
+        group.forEach((face,i)=>{if(mask & (1<<i)) face.walls.push(wall)});
+      });
+    }
+    // Compare physical layouts as well as their appearance after folding.
+    const shapes=faces.map((face,i)=>{
+      const {rows,columns}=faceMirroring(i);
+      const variants=[];
+      for(const r of [false,true]) for(const c of [false,true]) for(const t of [false,true])
+        variants.push(shape(face,r,c,t));
+      return [variants[0],shape(face,rows,columns,false),variants.sort()[0]];
+    });
+    let score=0;
+    for(let offset=0;offset<faces.length;offset+=6) for(let k=0;k<3;k++){
+      const count=new Set(shapes.slice(offset,offset+6).map(s=>s[k])).size;
+      score+=count*(k===2?1:20);
+    }
+    score *= 12 / faces.length;
+    if(score>bestScore){
+      bestScore=score;
+      best=faces.map(f=>f.walls);
+    }
+    if(score===distinctFacesScore)break;
+  }
+  faces.forEach((f,i)=>{f.walls=best[i]});
+  return bestScore;
+}
+
+// A path reversal changes at most three links. Only join neighbors that are
+// already connected through all six faces, leaving the maze itself unchanged.
+function diversifyTour(tour, faces, seed) {
+  const axes = ["x","y","z"];
+  const ids = new Map(tour.map((p,i)=>[point(p),i]));
+  const neighbors = tour.map(p => {
+    const links = [];
+    for (const move of Object.values(direction)) {
+      const to = moveTarget(p,move);
+      const id = ids.get(point(to));
+      if (id !== undefined && !faces.some(face=>moveCollision(face,p,to))) links.push(id);
+    }
+    return links;
+  });
+  const random = () => {
+    seed = (Math.imul(seed,1664525)+1013904223)>>>0;
+    return seed / 4294967296;
+  };
+  const n = tour.length;
+  const order = Int32Array.from(tour,(_,i)=>i);
+  const index = order.slice();
+  const best = order.slice();
+  const stride = longest * longest;
+  const masks = new Uint16Array(9*stride);
+  const shared = new Uint16Array(3*stride);
+  const sizes = new Uint16Array(3*longest);
+  const counts = new Uint8Array(masks.length);
+  const chains = new Uint8Array(3*stride*16);
+  function measure() {
+    // Each projected edge stores the layers which use it. Count a segment
+    // traversed backwards as the same segment, and compare every pair of layers.
+    chains.fill(0); masks.fill(0); counts.fill(0); shared.fill(0); sizes.fill(0);
+    const steps = [0,0,0];
+    let repeatedPairs=0, overlaps=0, runs=0, bends=0, prevAxis=-1, length=0, distinct=0;
+    for(let i=1;i<n;i++){
+      const p=tour[order[i-1]], q=tour[order[i]];
+      const axis=p.x!==q.x?0:p.y!==q.y?1:2;
+      steps[axis]++;
+      if(axis!==prevAxis){ bends++; length=0; }
+      prevAxis=axis;
+      if(++length>2) runs+=length-2;
+      const low=p[axes[axis]]<q[axes[axis]]?p:q;
+      for(let plane=0;plane<3;plane++){
+        if(plane===axis) continue;
+        const layer=p[axes[plane]];
+        // Count shared two-step runs (straight or turning), in either direction.
+        if(i>=2 && tour[order[i-2]][axes[plane]]===layer){
+          const before=tour[order[i-2]];
+          const u=axes[(plane+1)%3], v=axes[(plane+2)%3];
+          const d1=before[u]!==p[u]?Number(before[u]>p[u]):2+Number(before[v]>p[v]);
+          const d2=q[u]!==p[u]?Number(q[u]>p[u]):2+Number(q[v]>p[v]);
+          const vertex=plane*stride+p[u]*longest+p[v];
+          repeatedPairs+=chains[vertex*16+Math.min(d1,d2)*4+Math.max(d1,d2)]++;
+        }
+        const edge=(plane*3+axis)*stride+low[axes[(plane+1)%3]]*longest+low[axes[(plane+2)%3]];
+        sizes[plane*longest+layer]++;
+        if(!counts[edge]) distinct++;
+        overlaps+=counts[edge]++;
+        for(let bits=masks[edge];bits;bits&=bits-1){
+          const other=31-Math.clz32(bits & -bits);
+          shared[plane*stride+Math.min(layer,other)*longest+Math.max(layer,other)]++;
+        }
+        masks[edge]|=1<<layer;
+      }
+    }
+    let worst=0, similar=0, identical=0;
+    for(let plane=0;plane<3;plane++){
+      const limit=dims[axes[plane]];
+      for(let a=0;a<limit;a++) for(let b=a+1;b<limit;b++){
+        const common=shared[plane*stride+a*longest+b];
+        const union=sizes[plane*longest+a]+sizes[plane*longest+b]-common;
+        const ratio=union?common/union:1;
+        if(ratio===1) identical++;
+        worst=Math.max(worst,ratio);
+        similar+=ratio*ratio;
+      }
+    }
+    const imbalance=Math.max(...steps)-Math.min(...steps);
+    const cost=overlaps+repeatedPairs*2+similar*3+worst*n*.32+identical*n+imbalance*.6+runs*.45-bends*.25-distinct*1.5;
+    return {cost,repeatedPairs,overlaps,identical,distinct};
+  }
+  function reverse(a,b){
+    while(a<b){
+      const u=order[a],v=order[b];
+      order[a]=v;order[b]=u;index[u]=b;index[v]=a;
+      a++;b--;
+    }
+  }
+  const initial=measure();
+  let record=initial, current=initial;
+  const rounds=Math.min(6000,Math.floor(1200000/n));
+  for(let t=0;t<rounds;t++){
+    const endMove=random()<.28;
+    const i=endMove?n-1:Math.floor(random()*(n-2));
+    const links=neighbors[order[i]];
+    const j=index[links[Math.floor(random()*links.length)]];
+    const a=Math.min(i,j)+1,b=Math.max(i,j);
+    if(a>=b) continue;
+    // Reverse a suffix, or the interval between two parallel links of a square.
+    let extra=-1;
+    if(b<n-1 && !neighbors[order[a]].includes(order[b+1])){
+      // A third link can bridge the gap when one reversal alone crosses a wall.
+      for(const id of neighbors[order[a]]){
+        const k=index[id];
+        if(k>b+1 && (k===n-1 || neighbors[order[b+1]].includes(order[k+1]))){
+          extra=k; break;
+        }
+      }
+      if(extra<0) continue;
+    }
+    reverse(a,b);
+    if(extra>=0) reverse(b+1,extra);
+    const trial=measure();
+    if(trial.cost<record.cost && trial.overlaps<=initial.overlaps &&
+       trial.repeatedPairs<=initial.repeatedPairs && trial.identical<=initial.identical && trial.distinct>=initial.distinct){
+      best.set(order);record=trial;
+    }
+    const temperature=1+7*(1-t/rounds);
+    if(trial.cost<=current.cost || random()<Math.exp((current.cost-trial.cost)/temperature)){
+      current=trial;
+    }else{
+      if(extra>=0) reverse(b+1,extra);
+      reverse(a,b);
+    }
+  }
+  return Array.from(best,id=>tour[id]);
+}
+
+function makePuzzle(seed, version = 4, customTour = null) {
+  const tour = customTour ?? corridorTour(seed, version);
+  const boards = makeCorridorCards(tour, seed, version);
+  let faces = Array.from({ length: cubeSides.length * (version < 3 ? 2 : 1) }, (_, i) => createFace(i, boards));
+  const variety = version >= 2 ? distributeWalls(faces, seed) : distinctFacesScore;
+  if (version < 3) {
+    faces = faces.slice(0,6).map((face,i) => {
+      const merged = new Map();
+      for (const wall of face.walls.concat(faces[i+6].walls)) {
+        merged.set(edgeKey(wall.slice(0,2), wall.slice(2), longest),wall);
+      }
+      return { ...face, walls: [...merged.values()] };
+    });
+  }
+  setWallCells(faces);
+  // Opposite faces may block the same edge. Compare the combined
+  // barriers so a shuffle of wall order alone cannot count as a new maze.
+  const signature = Object.keys(mapAxes).map(plane => {
+    const edges = new Set();
+    for (const face of faces) if (face.plane === plane) {
+      for (const edge of face.cells) edges.add(edge);
+    }
+    return [...edges].sort((a,b) => a-b).join(",");
+  }).join("|");
+  const path = !customTour && version >= 4 && variety === distinctFacesScore
+    ? diversifyTour(tour, faces, seed) : tour;
   const moves = Object.entries(direction);
-  const tour = corridorTour();
-  const blocked = (from, to) => faces.some((face) => moveCollision(face, from, to));
-  if (tour.every((position, i) => i === 0 || !blocked(tour[i - 1], position))) {
-    return tour.slice(1).map((to, i) => moves.find(([, { axis, delta }]) => to[axis] - tour[i][axis] === delta)[0]).join("");
+  const route = path.slice(1).map((to, i) =>
+    moves.find(([, { axis, delta }]) => to[axis] - path[i][axis] === delta)[0]).join("");
+  return { faces, route, signature, seed, variety };
+}
+
+// Version 1 stores three base-15 dimensions, difficulty and the exact 32-bit
+// seed. Keep the generator and difficulty order stable for saved codes.
+const codeDifficulties = ["easy", "normal", "hard"];
+function checkDigit(body) {
+  return (10 - [...body].reduce((sum,d,i) => sum + Number(d)*(i%2 ? 1 : 3),0)%10)%10;
+}
+function puzzleCode(seed, version) {
+  const sizes = [dims.y,dims.z,dims.x].reduce((n,d)=>n*15+d-2,0);
+  const packed = (sizes*3 + codeDifficulties.indexOf(difficulty))*4294967296 + seed;
+  const body = String(version) + String(packed).padStart(14,"0");
+  return (body + checkDigit(body)).match(/.{4}/g).join("-");
+}
+function parseCode(value) {
+  const digits = value.normalize("NFKC").replace(/[\s-]/g,"");
+  if (!/^[1234]\d{15}$/.test(digits) || checkDigit(digits.slice(0,-1)) !== Number(digits.at(-1))) return null;
+  const packed = Number(digits.slice(1,-1));
+  const config = Math.floor(packed/4294967296);
+  if (config >= 15**3*3) return null;
+  const sizes = Math.floor(config/3);
+  return {
+    x: sizes%15+2, z: Math.floor(sizes/15)%15+2, y: Math.floor(sizes/225)+2,
+    difficulty: codeDifficulties[config%3], seed: packed%4294967296, version:Number(digits[0])
+  };
+}
+function codeMessage(text,error=false) {
+  byId("code-msg").textContent=text;
+  byId("code-msg").classList.toggle("error",error);
+}
+const recentLayouts = [];
+function loadPuzzle(randomize = false, restoredSeed = null, version = 4) {
+  for (const [axis, picker] of Object.entries(pickers)) dims[axis] = Number(picker.value);
+  difficulty = difficultyPicker.value;
+  longest = Math.max(dims.x, dims.y, dims.z);
+  volume = dims.x * dims.y * dims.z;
+  const seed = restoredSeed ?? (randomize ? Math.floor(Math.random() * 4294967296) : difficulties[difficulty].seed);
+  if (!randomize) recentLayouts.length = 0;
+  let candidate;
+  let oldest = Infinity;
+  for (let attempt = 0; attempt < (restoredSeed === null ? 64 : 1); attempt++) {
+    const puzzle = makePuzzle((seed + attempt * 2654435761) >>> 0, version);
+    if (restoredSeed === null && puzzle.variety !== distinctFacesScore) continue;
+    if (randomize && puzzle.signature === level.signature) continue;
+    const last = recentLayouts.lastIndexOf(puzzle.signature);
+    if (candidate && (puzzle.variety < candidate.variety ||
+        (puzzle.variety === candidate.variety && last >= oldest))) continue;
+    if (!validRoute(puzzle.faces, puzzle.route)) continue;
+    candidate = puzzle;
+    oldest = last;
+    if (last === -1) break;
   }
-  // A depth-first walk revisits passages only when it has to backtrack.
-  const reverse = { U: "D", D: "U", R: "L", L: "R", F: "B", B: "F" };
-  const start = tour[0];
-  const seen = new Set([point(start)]);
-  const stack = [{ position: start, nextMove: 0, back: "" }];
-  const route = [];
-  while (stack.length) {
-    const current = stack.at(-1);
-    if (current.nextMove === moves.length) {
-      if (current.back) route.push(current.back);
-      stack.pop();
-      continue;
-    }
-    const [key, movement] = moves[current.nextMove++];
-    const next = moveTarget(current.position, movement);
-    const coord = next[movement.axis];
-    if (coord < 0 || coord > maxCoordinate) continue;
-    const id = point(next);
-    if (seen.has(id) || blocked(current.position, next)) continue;
-    seen.add(id);
-    route.push(key);
-    if (seen.size === tour.length) return route.join("");
-    stack.push({ position: next, nextMove: 0, back: reverse[key] });
+  if (candidate) {
+    recentLayouts.push(candidate.signature);
+    if (recentLayouts.length > 10) recentLayouts.shift();
+    startLevel({
+      ...candidate,
+      title: [dims.y, dims.z, dims.x].join(" × ") + " · " + difficulties[difficulty].label,
+      brief: (candidate.seed !== difficulties[difficulty].seed ? "随机迷宫" : "固定迷宫") + " · 共 " + volume + " 格，含起点。走满 " + candidate.route.length + " 步通关。"
+    });
+    byId("current-code").textContent = puzzleCode(candidate.seed, version);
+    byId("puzzle-code").value = "";
+    codeMessage(version < 3 ? "已合并旧题墙线，通路不变" : restoredSeed === null ? "" : "已调出原题");
+    return true;
   }
-  return null;
+  status("未生成不同的可解迷宫，请再次出题。", "error");
 }
-
-function facesAtWall(faces, position) {
-  return faces.filter((face) => {
-    const { v, h } = project(position, face);
-    return face.cells.has(locationKey(v, h));
-  });
-}
-
-function endpointProblem(faces) {
-  for (const [label, coordinate] of [["起点", 0], ["终点", maxCoordinate]]) {
-    const blocked = facesAtWall(faces, { x: coordinate, y: coordinate, z: coordinate });
-    if (blocked.length) return label + "被" + blocked.map((face) => face.name).join("、") + "的墙格挡住。";
-  }
-  return "";
-}
-
-function startOnsite() {
-  if (placements.some((id) => id === null)) return;
-  const faces = createOnsiteFaces();
-  editingFaceCrop = false;
-  mode = "onsite";
-  startLevel({
-    title: difficulties[difficulty].label + (puzzleType === "coverage" ? " · 走遍迷宫" : " · 现场配图挑战"),
-    brief: "六块双面 " + sizeLabel(boardSize) + " 迷宫已贴齐。" + (puzzleType === "coverage"
-      ? "经过全部 " + boardSize ** 3 + " 格即可完成。" : "按本次裁切与布置从起点走到终点。"),
-    faces,
-    route: null,
-  });
-  return true;
-}
-
-function stopSetupDemo() {
-  clearTimeout(setupDemoTimer);
-  setupDemo = null;
-  byId("auto-demo").textContent = "自动演示";
-}
-
-function runSetupDemo() {
-  openOnsiteSetup();
-  placements.fill(null);
-  byId("card-library").scrollTop = 0;
-  byId("auto-demo").textContent = "停止演示";
-  refreshPlacement("演示从 " + sizeLabel(cardSize) + " 原图开始，逐面选图、移动裁切框并贴上。");
-  const center = Math.floor(cropLimit / 2);
-  const actions = [];
-  cubeSides.forEach((side, slot) => {
-    const card = mazeCards[slot];
-    actions.push([slot === 0 ? 650 : 240, () => {
-      focusedSlot = slot;
-      pendingCard = { id: card.id, row: center, col: center };
-      refreshPlacement("选中 " + cardLabel(card.id) + "，准备贴到" + side.name + "面。");
-    }]);
-    for (const portion of slot === 0 ? [1 / 3, 2 / 3, 1] : [1]) {
-      actions.push([slot === 0 ? 390 : 320, () => {
-        const toward = (value) => Math.round(center + (value - center) * portion);
-        setCrop(toward(card.example.row), toward(card.example.col));
-      }]);
-    }
-    actions.push([slot === 0 ? 620 : 370, () => placeCard(slot)]);
-  });
-  actions.push([700, () => {
-    stopSetupDemo();
-    if (startOnsite()) replay();
-  }]);
-  setupDemo = actions;
-  function schedule(index) {
-    if (setupDemo !== actions || index === actions.length) return;
-    const [delay, action] = actions[index];
-    setupDemoTimer = setTimeout(() => {
-      if (setupDemo !== actions) return;
-      action();
-      schedule(index + 1);
-    }, delay);
-  }
-  schedule(0);
-}
-
 function paintCamera() {
   const { yaw, pitch, zoom } = camera;
   cubeModel.style.transform = "scale3d(" + zoom + ", " + zoom + ", " + zoom +
@@ -2007,36 +1617,25 @@ function paintCamera() {
   const zoomLabel = Math.round(zoom * 100) + "%";
   byId("cube-zoom").textContent = zoomLabel;
   byId("overview-zoom").textContent = zoomLabel;
+  updatePad();
   drawOverview();
 }
 
 function resetCamera() {
-  if (faceCropDrag) finishFaceCrop(false);
   Object.assign(camera, defaultCamera);
-  if (editingFaceCrop) aimAtFace(selected);
-  else paintCamera();
+  paintCamera();
 }
 
 function aimAtFace(index) {
   const side = cubeSides[index % cubeSides.length];
-  camera.yaw = cubeLayer === 0 ? side.yaw : side.yaw + 180;
-  camera.pitch = cubeLayer === 0 ? side.pitch : -side.pitch;
+  camera.yaw = side.yaw;
+  camera.pitch = side.pitch;
   paintCamera();
 }
 
 function selectFace(index, aim = false) {
-  if (faceCropDrag) finishFaceCrop(false);
-  const layer = Math.floor(index / cubeSides.length);
   selected = index;
-  if (mode === "overview") focusedSlot = selected % cubeSides.length;
-  if (!placements[selected % cubeSides.length]) editingFaceCrop = false;
-  if (layer !== cubeLayer) {
-    cubeLayer = layer;
-    buildCube();
-    aim = true;
-  }
-  if (aim || editingFaceCrop) aimAtFace(index);
-  updateFaceCropControls();
+  if (aim) aimAtFace(index);
   refresh();
 }
 
@@ -2045,26 +1644,19 @@ function buildCube() {
   cubeModel.replaceChildren();
   picker.replaceChildren();
   cubeFaces = [];
-  cubeStage.dataset.layer = String(cubeLayer);
-  layerButtons.forEach((button, layer) => {
-    button.setAttribute("aria-pressed", String(layer === cubeLayer));
-    button.disabled = layer * cubeSides.length >= level.faces.length;
-  });
   cubeSides.forEach(({ name, turn }, slot) => {
-    const index = cubeLayer * cubeSides.length + slot;
+    const index = slot;
     const face = level.faces[index];
-    if (!face) {
-      const surface = node("div", "cube-face is-inactive");
-      surface.style.setProperty("--face-turn", turn);
-      surface.append(node("span", "", name + (cubeLayer === 0 ? "外" : "内") + " · 未启用"));
-      surface.setAttribute("aria-hidden", "true");
-      cubeModel.append(surface);
-      return;
-    }
     const button = node("button", "cube-face");
     button.type = "button";
     button.tabIndex = -1;
     button.style.setProperty("--face-turn", turn);
+    const [height, width] = faceSize(face.plane);
+    button.style.width = 100 * width / longest + "%";
+    button.style.height = 100 * height / longest + "%";
+    button.style.left = 50 * (1 - width / longest) + "%";
+    button.style.top = 50 * (1 - height / longest) + "%";
+    button.style.setProperty("--distance", "calc(var(--edge) * " + (dims[cubeSides[slot].axis] / (2 * longest)) + ")");
     button.setAttribute("aria-label", "查看" + face.name);
     const canvas = node("canvas");
     canvas.setAttribute("aria-hidden", "true");
@@ -2082,242 +1674,33 @@ function buildCube() {
   });
 }
 
-function syncNetSide(side) {
-  netSide = side;
-  netSides.forEach((surface, index) => {
-    surface.inert = index !== side;
-    surface.setAttribute("aria-hidden", String(index !== side));
-    netButtons[index].setAttribute("aria-pressed", String(index === side));
-  });
-  const active = Math.min(cubeSides.length, Math.max(0, level.faces.length - side * cubeSides.length));
-  const label = side === 0 ? "正面 · 外侧" : "背面 · 内侧";
-  byId("net-description").textContent = label + (active ? " · " + active + "/6 面启用" : " · 本关未启用");
-}
-
 function buildNet() {
   netFaces = [];
-  netSides.forEach((surface, side) => {
+  const { x, y, z } = dims;
+  const ratio = (2 * x + y) / (2 * x + 2 * z);
+  netSheet.style.aspectRatio = String(ratio);
+  netSheet.style.maxWidth = Math.min(300, 400 * ratio) + "px";
+  const surface = byId("net-front");
     surface.replaceChildren();
+    surface.style.gridTemplateColumns = [x,y,x].map(n => n + "fr").join(" ");
+    surface.style.gridTemplateRows = [x,z,x,z].map(n => n + "fr").join(" ");
     netSlots.forEach(({ row, col, turn }, slot) => {
-      const index = side * cubeSides.length + slot;
+      const index = slot;
       const face = level.faces[index];
-      const tile = face ? node("button", "net-face") : node("div", "net-face is-inactive");
+      const tile = node("button", "net-face");
       tile.style.gridRow = String(row);
-      // Mirror positions on the back so each inner face sits behind its outer face.
-      tile.style.gridColumn = String(side === 0 ? col : 4 - col);
-      if (face) {
+      tile.style.gridColumn = String(col);
         const canvas = node("canvas");
         canvas.setAttribute("aria-hidden", "true");
-        canvas.style.setProperty("--net-turn", (side === 0 ? turn : -turn) + "deg");
+        if (Math.abs(turn) === 90) tile.className += " sideways";
+        canvas.style.setProperty("--net-turn", turn + "deg");
         tile.type = "button";
-        const label = face.cardId ? face.name + " " + cardLabel(face.cardId) : face.name;
+        const label = face.name;
         tile.append(node("span", "", label), canvas);
         tile.addEventListener("click", () => selectFace(index, true));
         netFaces.push({ index, button: tile, canvas });
-      } else {
-        const name = cubeSides[slot].name + (side === 0 ? "外" : "内");
-        tile.append(node("span", "", name), node("small", "", "未启用"));
-      }
       surface.append(tile);
     });
-  });
-  syncNetSide(netSide);
-}
-
-function paintNet(angle) {
-  netAngle = angle;
-  netSheet.style.transform = "rotateY(" + angle + "deg)";
-  const halfTurn = Math.round(angle / 180);
-  const side = (halfTurn % 2 + 2) % 2;
-  if (side !== netSide) syncNetSide(side);
-}
-
-function bindNet() {
-  let drag = null;
-  let ignoreClick = false;
-
-  netStage.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || !event.isPrimary || drag) return;
-    ignoreClick = false;
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, angle: netAngle, moved: false };
-  });
-  netStage.addEventListener("pointermove", (event) => {
-    if (drag?.id !== event.pointerId) return;
-    const dx = event.clientX - drag.x;
-    const dy = event.clientY - drag.y;
-    if (!drag.moved) {
-      if (Math.abs(dx) < 5 || Math.abs(dx) < Math.abs(dy)) return;
-      drag.moved = true;
-      netStage.dataset.dragging = "true";
-      netStage.setPointerCapture(event.pointerId);
-    }
-    const rotation = Math.max(-180, Math.min(180, dx * 1.4));
-    paintNet(drag.angle + rotation);
-  });
-  netStage.addEventListener("pointerleave", (event) => {
-    if (drag?.id === event.pointerId && !drag.moved) drag = null;
-  });
-  function finishDrag(event) {
-    if (drag?.id !== event.pointerId) return;
-    if (event.type === "lostpointercapture" && event.target !== netStage) return;
-    const dx = event.clientX - drag.x;
-    const flip = event.type === "pointerup" && drag.moved && Math.abs(dx) >= 32;
-    const angle = drag.angle + (flip ? Math.sign(dx) * 180 : 0);
-    ignoreClick = drag.moved;
-    drag = null;
-    netStage.dataset.dragging = "false";
-    paintNet(angle);
-  }
-  for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) {
-    netStage.addEventListener(event, finishDrag);
-  }
-  netStage.addEventListener("click", (event) => {
-    if (!ignoreClick || event.detail === 0) return;
-    ignoreClick = false;
-    event.preventDefault();
-    event.stopPropagation();
-  }, true);
-  netButtons.forEach((button, side) => button.addEventListener("click", () => {
-    if (side !== netSide) paintNet(netAngle + 180);
-  }));
-}
-
-function updateFaceCropControls() {
-  byId("face-crop-tools").hidden = !editingFaceCrop && mode !== "overview";
-  const placement = faceCropDrag?.candidate ?? placements[selected % cubeSides.length];
-  byId("edit-face-crop").disabled = !placement;
-  byId("edit-face-crop").setAttribute("aria-pressed", String(editingFaceCrop));
-  byId("edit-face-crop").textContent = editingFaceCrop ? "完成调整" : "调整裁切";
-  overviewStage.dataset.crop = String(editingFaceCrop);
-  byId("crop-face").value = String(selected);
-  byId("live-crop-position").textContent = placement ?
-    cardLabel(placement.id) + " · " + cropLabel(placement, Number(selected >= cubeSides.length)) : "此面尚未贴图";
-}
-
-function faceScreenToGrid(index, projectPoint, bounds) {
-  const side = cubeSides[index % cubeSides.length];
-  const [origin, alongRow, alongColumn] = [[0, 0], [1, 0], [0, 1]]
-    .map(([v, h]) => projectPoint(faceSurfacePoint(side, v, h)));
-  return (event) => {
-    const sx = (event.clientX - bounds.left) * overviewStage.clientWidth / bounds.width;
-    const sy = (event.clientY - bounds.top) * overviewStage.clientHeight / bounds.height;
-    // Undo the perspective divide before solving for the two grid axes.
-    const dx = (p) => (p.x - sx) / p.scale;
-    const dy = (p) => (p.y - sy) / p.scale;
-    const ox = dx(origin), oy = dy(origin);
-    const rx = dx(alongRow) - ox, ry = dy(alongRow) - oy;
-    const cx = dx(alongColumn) - ox, cy = dy(alongColumn) - oy;
-    const determinant = rx * cy - ry * cx;
-    if (Math.abs(determinant) < 1e-6) return null;
-    return { v: (cx * oy - ox * cy) / determinant, h: (ox * ry - rx * oy) / determinant };
-  };
-}
-
-function previewFaceCrop(event) {
-  const drag = faceCropDrag;
-  if (drag?.id !== event.pointerId) return;
-  const cell = drag.toGrid(event);
-  if (!cell) return;
-  const { rows, columns } = faceMirroring(drag.index);
-  const printDx = (cell.h - drag.start.h) * (columns ? -1 : 1);
-  const printDy = (cell.v - drag.start.v) * (rows ? 1 : -1);
-  const viewCrop = cropOnSide(drag.original, drag.inside);
-  const row = Math.max(0, Math.min(cropLimit, viewCrop.row - Math.round(printDy)));
-  const col = Math.max(0, Math.min(cropLimit, viewCrop.col - Math.round(printDx)));
-  const candidate = { id: drag.original.id, ...cropOnSide({ row, col }, drag.inside) };
-  if (candidate.row === drag.candidate.row && candidate.col === drag.candidate.col) return;
-  drag.candidate = candidate;
-  const pair = [drag.slot, drag.slot + cubeSides.length];
-  const faces = drag.faces.slice();
-  for (const index of pair) faces[index] = createOnsiteFace(index, candidate);
-  setWallCells(pair.map((index) => faces[index]));
-  level.faces = faces;
-  updateFaceCropControls();
-  refresh();
-}
-
-function finishFaceCrop(commit) {
-  const drag = faceCropDrag;
-  if (!drag) return;
-  faceCropDrag = null;
-  overviewStage.dataset.cropDrag = "false";
-  const changed = drag.original.row !== drag.candidate.row || drag.original.col !== drag.candidate.col;
-  if (!commit || !changed) {
-    level.faces = drag.faces;
-  } else {
-    placements[drag.slot] = drag.candidate;
-    level.route = null;
-    updateAnswer();
-    const restart = mode === "onsite" && trail.some((position, i) => puzzleType === "coverage"
-      ? i > 0 && level.faces.some((face) => moveCollision(face, trail[i - 1], position))
-      : facesAtWall(level.faces, position).length);
-    if (restart) resetRun();
-    else impact = null;
-    status("已更新裁切。" + (restart ? "原轨迹碰到了新墙格，人物已回到起点。" : ""), "good");
-  }
-  updateFaceCropControls();
-  refresh();
-}
-
-function bindFaceCrop() {
-  const selector = byId("crop-face");
-  selector.replaceChildren();
-  for (const inside of [0, 1]) {
-    cubeSides.forEach((side, slot) => {
-      const option = node("option", "", side.name + (inside ? "内" : "外"));
-      option.value = String(slot + inside * cubeSides.length);
-      selector.append(option);
-    });
-  }
-  selector.addEventListener("change", () => selectFace(Number(selector.value), true));
-  byId("edit-face-crop").addEventListener("click", () => {
-    if (!placements[selected % cubeSides.length]) return;
-    if (faceCropDrag) finishFaceCrop(false);
-    editingFaceCrop = !editingFaceCrop;
-    if (editingFaceCrop) {
-      if (answerPlayback) {
-        stopPlayback();
-        status("解答已停在第 " + (trail.length - 1) + " 步，可以调整裁切。");
-      }
-      aimAtFace(selected);
-    }
-    updateFaceCropControls();
-    refresh();
-  });
-  overviewStage.addEventListener("pointerdown", (event) => {
-    if (!editingFaceCrop || !overviewFrame || event.button !== 0 || !event.isPrimary || faceCropDrag) return;
-    const bounds = overviewStage.getBoundingClientRect();
-    const toGrid = faceScreenToGrid(selected, overviewFrame.projectPoint, bounds);
-    const start = toGrid(event);
-    if (!start) return;
-    const face = level.faces[selected];
-    const corners = face.remainder.corners.map((corner) => project(corner, face));
-    if (["v", "h"].some((axis) => {
-      const range = corners.map((corner) => corner[axis]);
-      return start[axis] < Math.min(...range) || start[axis] > Math.max(...range);
-    })) return;
-    const slot = selected % cubeSides.length;
-    const original = placements[slot];
-    if (answerPlayback) {
-      stopPlayback();
-      status("解答已停在第 " + (trail.length - 1) + " 步。");
-    }
-    faceCropDrag = {
-      id: event.pointerId, index: selected, slot, inside: Number(selected >= cubeSides.length),
-      original, candidate: original, faces: level.faces, edge: overviewFrame.edge, toGrid, start,
-    };
-    overviewStage.dataset.cropDrag = "true";
-    overviewStage.setPointerCapture(event.pointerId);
-    refresh();
-  });
-  overviewStage.addEventListener("pointermove", previewFaceCrop);
-  for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
-    overviewStage.addEventListener(name, (event) => {
-      if (faceCropDrag?.id !== event.pointerId) return;
-      if (name === "pointerup") previewFaceCrop(event);
-      finishFaceCrop(name === "pointerup");
-    });
-  }
 }
 
 function bindCamera(stage) {
@@ -2332,7 +1715,6 @@ function bindCamera(stage) {
   }
 
   stage.addEventListener("pointerdown", (event) => {
-    if (faceCropDrag || (stage === overviewStage && editingFaceCrop)) return;
     if (event.button !== 0 || !event.isPrimary || drag) return;
     ignorePointerClick = false;
     drag = {
@@ -2364,7 +1746,6 @@ function bindCamera(stage) {
   stage.addEventListener("wheel", (event) => {
     if (event.deltaY === 0) return;
     event.preventDefault();
-    if (faceCropDrag) return;
     const factor = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1;
     const delta = Math.min(220, Math.max(-220, event.deltaY * factor));
     camera.zoom = Math.min(1.8, Math.max(0.65, camera.zoom * Math.exp(-delta * 0.002)));
@@ -2374,11 +1755,6 @@ function bindCamera(stage) {
 
 bindCamera(cubeStage);
 bindCamera(overviewStage);
-bindFaceCrop();
-bindNet();
-layerButtons.forEach((button, layer) => button.addEventListener("click", () => {
-  if (layer !== cubeLayer) selectFace(layer * cubeSides.length);
-}));
 byId("cube-reset").addEventListener("click", () => selectFace(selected, true));
 byId("camera-reset").addEventListener("click", resetCamera);
 byId("overview-reset").addEventListener("click", resetCamera);
@@ -2391,44 +1767,586 @@ function groupRoute(route) {
     direction[run[0]].label + (run.length === 1 ? "" : " × " + run.length));
 }
 
+const alphabet = "UDRLFB";
+function routeFrom(points) {
+  return points.slice(1).map((q,i)=>Object.keys(direction).find(k=>{
+    const {axis,delta}=direction[k];
+    return q[axis]-points[i][axis]===delta;
+  })).join("");
+}
+// Three base-six moves fit in a byte. A custom code carries the route itself.
+function customCode(route) {
+  let raw="";
+  for(let i=0;i<route.length;i+=3){
+    let byte=0;
+    for(let j=0;j<3;j++)byte=byte*6+(route[i+j]?alphabet.indexOf(route[i+j]):0);
+    raw+=String.fromCharCode(byte);
+  }
+  return ["T1",dims.y,dims.z,dims.x,codeDifficulties.indexOf(difficulty),btoa(raw)].join(".");
+}
+function decodeCustom(text){
+  const parts=text.trim().split(".");
+  const manual=parts[0]==="T2";
+  if(parts.length!==(manual?7:6))return null;
+  const match=/^T[12]\.(\d{1,2})\.(\d{1,2})\.(\d{1,2})\.([012])\.([A-Za-z0-9+/=]{1,1824})$/.exec(parts.slice(0,6).join("."));
+  if(!match)return null;
+  const d={y:+match[1],z:+match[2],x:+match[3]};
+  if(Object.values(d).some(n=>n<minSide||n>maxBoardSize))return null;
+  const count=d.x*d.y*d.z;
+  let raw;
+  try { raw=atob(match[5]); } catch {return null}
+  if(raw.length!==Math.ceil((count-1)/3))return null;
+  const points=[{x:0,y:0,z:0}], seen=new Set([point(points[0])]);
+  for(const byte of raw){
+    const n=byte.charCodeAt(0);
+    if(n>=216)return null;
+    for(const k of [Math.floor(n/36),Math.floor(n/6)%6,n%6]){
+      if(points.length===count)break;
+      const move=direction[alphabet[k]],q=moveTarget(points.at(-1),move);
+      if(q[move.axis]<0||q[move.axis]>=d[move.axis]||seen.has(point(q)))return null;
+      points.push(q);seen.add(point(q));
+    }
+  }
+  let mask=null;
+  if(manual){
+    if(parts[6].length>480)return null;
+    try{mask=Uint8Array.from(atob(parts[6]),c=>c.charCodeAt(0))}catch{return null}
+    // Every axis pair has two faces; projected route edges are excluded.
+    let count=0;
+    for(const [v,h] of Object.values(mapAxes)){
+      const used=new Set();
+      for(let i=1;i<points.length;i++){
+        const a=points[i-1],b=points[i];
+        if(a[v]!==b[v]||a[h]!==b[h])used.add(edgeKey([a[v],a[h]],[b[v],b[h]],maxBoardSize));
+      }
+      count+=2*(2*d[v]*d[h]-d[v]-d[h]-used.size);
+    }
+    if(mask.length!==Math.ceil(count/8))return null;
+  }
+  return {dims:d,difficulty:codeDifficulties[+match[4]],points,mask};
+}
+// The mask follows the stable face/row/column order of the remaining walls.
+function wallId(w){return edgeKey(w.slice(0,2),w.slice(2),longest)}
+function manualPuzzle(points,mask=null){
+  const route=routeFrom(points);
+  const faces=cubeSides.map(s=>({
+    name:s.name+"面",plane:s.plane,available:previewPlane(s.plane,points).walls
+  }));
+  const bytes=new Uint8Array(Math.ceil(faces.reduce((n,f)=>n+f.available.length,0)/8));
+  if(mask!==null){
+    if(mask.length!==bytes.length)throw Error("墙线数据长度不匹配");
+    bytes.set(mask);
+  }
+  let index=0;
+  for(const f of faces)f.walls=f.available.filter(()=>{
+    const i=index++;
+    return !(bytes[i>>3] & (1<<(i%8)));
+  });
+  setWallCells(faces);
+  const puzzle={custom:true,faces,route,title:[dims.y,dims.z,dims.x].join(" × ")+" · 自编题"};
+  saveWalls(puzzle);
+  return puzzle;
+}
+function saveWalls(puzzle){
+  const {faces,route}=puzzle;
+  if(!validRoute(faces,route))throw Error("原路线无法通行");
+  const mask=[];
+  let index=0;
+  for(const f of faces)for(const w of f.available){
+    if(index%8===0)mask.push(0);
+    if(!f.cells.has(wallId(w)))mask[index>>3]|=1<<(index%8);
+    index++;
+  }
+  puzzle.code=customCode(route).replace(/^T1/,"T2")+"."+btoa(String.fromCharCode(...mask));
+  puzzle.brief="共 "+volume+" 格 · "+route.length+" 步，原路线验证通过。";
+}
+function matchingFaces(){
+  const groups=new Map();
+  for(const face of level.faces){
+    const variants=[];
+    for(const r of [false,true])for(const c of [false,true])for(const t of [false,true])
+      variants.push(shape(face,r,c,t));
+    const id=variants.sort()[0];
+    if(!groups.has(id))groups.set(id,[]);
+    groups.get(id).push(face.name);
+  }
+  return [...groups.values()].filter(g=>g.length>1).map(g=>g.join("、")).join(" / ");
+}
+function wallPoint(i,v,h){
+  const {rows,columns}=faceMirroring(i);
+  const [height,width]=faceSize(level.faces[i].plane);
+  return [columns?width-.5-h:h+.5,rows?v+.5:height-.5-v];
+}
+function renderWallEditor(canvas,i){
+  const face=level.faces[i];
+  const {context:c,cell}=drawMazeSurface(canvas,face.plane,face.walls,faceMirroring(i));
+  c.save();c.strokeStyle="#ffb657";c.lineWidth=cell*.11;c.setLineDash([cell*.2,cell*.12]);
+  for(const w of face.available){
+    if(face.cells.has(wallId(w)))continue;
+    const [a,b]=edgeLine(w).map(([v,h])=>wallPoint(i,v,h).map(x=>x*cell));
+    c.beginPath();c.moveTo(...a);c.lineTo(...b);c.stroke();
+  }
+  c.restore();
+}
+function wallHit(canvas,i,event){
+  const rect=canvas.getBoundingClientRect();
+  const [h,w]=faceSize(level.faces[i].plane);
+  const scale=Math.min(rect.width/w,rect.height/h);
+  const x=(event.clientX-rect.left-rect.width/2)/scale+w/2;
+  const y=(event.clientY-rect.top-rect.height/2)/scale+h/2;
+  let nearest=null,dist=.34;
+  for(const wall of level.faces[i].available){
+    const [v,u,v2,u2]=wall;
+    const [cx,cy]=wallPoint(i,(v+v2)/2,(u+u2)/2);
+    const dx=Math.max(0,Math.abs(cx-x)-(v===v2?0:.36));
+    const dy=Math.max(0,Math.abs(cy-y)-(v===v2?.36:0));
+    const distance=Math.hypot(dx,dy);
+    if(distance<dist){nearest=wall;dist=distance}
+  }
+  return nearest;
+}
+// Vertex numbers follow the author's route. Start at the known leaf of the
+// search tree and backtrack, trying every other continuation of every prefix.
+function searchOtherRoute(graph, report) {
+  const n=graph.length;
+  const path=Int32Array.from(graph,(_,i)=>i);
+  // A reversible section with two legal replacement links already proves
+  // non-uniqueness. Test these short witnesses before the exhaustive search.
+  for(let i=0;i<n-2;i++){
+    for(const j of graph[i]){
+      if(j<=i+1 || (j<n-1 && !graph[i+1].includes(j+1)))continue;
+      path.subarray(i+1,j+1).reverse();
+      return {other:Array.from(path),checked:1};
+    }
+  }
+  const used=new Uint8Array(n).fill(1);
+  const cursor=new Uint8Array(n);
+  const choices=graph.map((list,i)=>list.slice().sort((a,b)=>
+    Number(b===i+1)-Number(a===i+1) || graph[a].length-graph[b].length));
+  const seen=new Int32Array(n), queue=new Int32Array(n);
+  let stamp=0, checked=0, last=Date.now();
+  // A completion must be a connected path through the unvisited vertices.
+  // Besides the current head only one vertex may be forced to be an endpoint.
+  function viable(head,remaining){
+    if(!remaining)return true;
+    let front=0,back=0,leaves=0;
+    const first=graph[head].find(v=>!used[v]);
+    if(first===undefined)return false;
+    queue[back++]=first;
+    if(++stamp===2147483647){seen.fill(0);stamp=1}
+    seen[first]=stamp;
+    while(front<back){
+      const v=queue[front++];
+      let degree=0;
+      for(const w of graph[v]){
+        if(w===head){degree++;continue}
+        if(used[w])continue;
+        degree++;
+        if(seen[w]!==stamp){seen[w]=stamp;queue[back++]=w}
+      }
+      if(!degree || (degree===1 && ++leaves>1))return false;
+    }
+    return back===remaining;
+  }
+  // The original successor is first for every original prefix.
+  cursor.fill(1);
+  let depth=n-1;
+  used[path[depth--]]=0;
+  while(depth>=0){
+    const head=path[depth], list=choices[head];
+    if(cursor[depth]>=list.length){
+      used[head]=0;
+      depth--;
+      continue;
+    }
+    const next=list[cursor[depth]++];
+    if(used[next])continue;
+    if((++checked & 2047)===0 && Date.now()-last>350){
+      last=Date.now();report(checked);
+    }
+    used[next]=1;
+    if(!viable(next,n-depth-2)){used[next]=0;continue}
+    path[++depth]=next;
+    if(depth===n-1)return {other:Array.from(path),checked};
+    cursor[depth]=0;
+  }
+  return {other:null,checked};
+}
+let checker=null, alternate=null, comparison=null;
+function stopCheck(){
+  checker?.terminate();
+  checker=null;
+  byId("check-unique").textContent="验证唯一解";
+}
+function invalidateCheck(){
+  stopCheck();
+  alternate=null;
+  byId("show-other").hidden=true;
+  byId("unique-result").textContent="固定原点出发，终点不限。按经过格子的顺序区分解。";
+}
+function checkUnique(){
+  const output=byId("unique-result");
+  if(checker){
+    stopCheck();output.textContent="已停止，尚未确定是否唯一。";return;
+  }
+  invalidateCheck();
+  if(!designing||!completed||!validRoute(level.faces,level.route)||routeFrom(trail)!==level.route){
+    output.textContent="原路线未通过验证，请检查题面。";return;
+  }
+  const ids=new Map(trail.map((p,i)=>[point(p),i]));
+  const graph=trail.map(p=>{
+    const links=[];
+    for(const move of Object.values(direction)){
+      const q=moveTarget(p,move), j=ids.get(point(q));
+      if(j!==undefined&&!level.faces.some(f=>moveCollision(f,p,q)))links.push(j);
+    }
+    return links;
+  });
+  const source=searchOtherRoute.toString()+
+    "\nself.onmessage=e=>self.postMessage(searchOtherRoute(e.data,checked=>self.postMessage({progress:checked})));";
+  const url=URL.createObjectURL(new Blob([source],{type:"text/javascript"}));
+  try{checker=new Worker(url)}
+  catch{output.textContent="浏览器未能启动验证。尚未确定是否唯一。";return}
+  finally{URL.revokeObjectURL(url)}
+  const job=checker;
+  output.textContent="正在检查其他路线… 大盘面可能耗时较长。";
+  byId("check-unique").textContent="停止验证";
+  job.onerror=()=>{
+    if(job!==checker)return;
+    stopCheck();output.textContent="验证中断，尚未确定是否唯一。";
+  };
+  job.onmessage=({data})=>{
+    if(job!==checker)return;
+    if(data.progress){
+      output.textContent="正在验证，已检查 "+data.progress.toLocaleString()+" 个分支。";return;
+    }
+    stopCheck();
+    if(data.other===null){
+      output.textContent="唯一解。已排除所有其他走法，只有你的路线可以走遍。";return;
+    }
+    const points=data.other.map(i=>trail[i]);
+    const route=routeFrom(points);
+    const split=data.other.findIndex((v,i)=>v!==i);
+    if(split<1||!validRoute(level.faces,route)){
+      output.textContent="候选路线未通过复核，尚未确定是否唯一。";return;
+    }
+    const note="非唯一解。第 "+split+" 步开始不同，原路线到 "+point(trail[split])+"，另一解到 "+point(points[split])+"。";
+    alternate={route,points,split,note};
+    output.textContent=note;
+    byId("show-other").hidden=false;
+  };
+  job.postMessage(graph);
+}
+function alternateFrame(stepNo){
+  const data=comparison;
+  data.frame=stepNo;
+  trail=alternate.points.slice(0,stepNo+1);
+  visits=new Set(trail.map(point));
+  byId("other-slider").value=String(stepNo);
+  byId("other-step").textContent=stepNo+" / "+(volume-1)+" 步";
+  if(stepNo===volume-1)pauseOther();
+  status(stepNo===volume-1?"另一解演示完成，已走遍所有格子。":stepNo===alternate.split?
+    "第 "+stepNo+" 步，另一解从此处分岔。":"另一解演示中 · "+point(trail.at(-1)),"good");
+  refresh();
+}
+function pauseOther(){
+  clearInterval(comparison.timer);
+  comparison.timer=null;
+  byId("other-toggle").textContent=comparison.frame===volume-1?"重新播放":"继续";
+}
+function playOther(){
+  if(comparison.frame===volume-1)alternateFrame(0);
+  byId("other-toggle").textContent="暂停";
+  comparison.timer=setInterval(()=>alternateFrame(comparison.frame+1),replayStepMs);
+}
+function showOther(){
+  if(!alternate||comparison)return;
+  comparison={points:trail,frame:0,timer:null};
+  byId("comparison").hidden=false;
+  byId("compare-note").textContent=alternate.note;
+  byId("other-slider").max=String(volume-1);
+  for(const el of [...document.querySelectorAll(".intro-controls button,.intro-controls select"),
+      byId("undo-design"),byId("try-custom"),byId("reset"),byId("guide")])el.disabled=true;
+  byId("design-panels").hidden=true;
+  byId("maze-panel").hidden=false;
+  byId("editor-note").textContent="正在演示另一条完整路线，原路线和墙线保持不变。";
+  byId("level-title").textContent="另一解演示";
+  byId("brief").textContent="第 "+alternate.split+" 步开始不同。";
+  resetCamera();alternateFrame(0);playOther();
+}
+function closeOther(){
+  pauseOther();
+  trail=comparison.points;
+  visits=new Set(trail.map(point));
+  comparison=null;
+  byId("comparison").hidden=true;
+  byId("design-panels").hidden=false;
+  for(const el of [...document.querySelectorAll(".intro-controls button,.intro-controls select"),
+      byId("undo-design"),byId("try-custom"),byId("reset"),byId("guide")])el.disabled=false;
+  byId("editor-note").textContent=editorNote;
+  showDesignBoard();refresh();
+  status("已返回原路线。调整墙线后可重新验证。","good");
+}
+const editorNote=byId("editor-note").textContent;
+byId("check-unique").onclick=checkUnique;
+byId("show-other").onclick=showOther;
+byId("other-toggle").onclick=()=>comparison.timer?pauseOther():playOther();
+byId("other-split").onclick=()=>{pauseOther();alternateFrame(alternate.split)};
+byId("other-slider").oninput=e=>{pauseOther();alternateFrame(Number(e.target.value))};
+byId("other-close").onclick=closeOther;
+
+function editWall(canvas,i,event){
+  const wall=wallHit(canvas,i,event);
+  if(!wall){
+    status("请点浅绿色墙线或橙色虚线。原路线经过的通道不可封闭。");
+    return;
+  }
+  const face=level.faces[i],id=wallId(wall),remove=face.cells.has(id);
+  invalidateCheck();
+  if(remove)face.cells.delete(id);else face.cells.add(id);
+  face.walls=face.available.filter(w=>face.cells.has(wallId(w)));
+  saveWalls(level);
+  status(face.name+"已"+(remove?"移除":"恢复")+"一段墙，原路线仍可通行。","good");
+  refresh();
+}
+let enlargedFace=0;
+function enlargeFace(i){
+  enlargedFace=i;
+  byId("wall-title").textContent=level.faces[i].name+" · 编辑墙线";
+  renderWallEditor(byId("wall-canvas"),i);
+  byId("wall-dialog").showModal();
+}
+byId("wall-close").onclick=()=>byId("wall-dialog").close();
+byId("wall-canvas").onclick=e=>editWall(e.currentTarget,enlargedFace,e);
+
+// Decode earlier self-authored T1 puzzles with their original wall generator.
+function authorPuzzle(points){
+  const route=routeFrom(points);
+  let seed=difficulties[difficulty].seed;
+  for(const k of route)seed=(Math.imul(seed,31)+k.charCodeAt(0))>>>0;
+  const puzzle=makePuzzle(seed,4,points);
+  if(puzzle.route!==route || !validRoute(puzzle.faces,route))throw Error("自编路线验证失败");
+  const blank=puzzle.faces.filter(face=>!face.walls.length).map(face=>face.name);
+  const note=blank.length ? blank.join("、")+"无可用墙位，已保留原路线。" :
+    puzzle.variety<distinctFacesScore ? "原路线限制了墙位，部分面的布局相似。" : "六面已生成，原路线验证通过。";
+  return {...puzzle,custom:true,title:[dims.y,dims.z,dims.x].join(" × ")+" · 自编题",
+    brief:"共 "+volume+" 格 · "+route.length+" 步。"+note,code:customCode(route)};
+}
+function setDimensions(config){
+  Object.assign(dims,config.dims);
+  difficulty=config.difficulty;
+  longest=Math.max(...Object.values(dims));
+  volume=dims.x*dims.y*dims.z;
+  for(const [axis,picker] of Object.entries(pickers))picker.value=String(dims[axis]);
+  difficultyPicker.value=difficulty;
+}
+function blankDesign(){
+  const faces=cubeSides.map(s=>({name:s.name+"面",plane:s.plane,walls:[]}));
+  setWallCells(faces);
+  return {faces,route:"",title:[dims.y,dims.z,dims.x].join(" × ")+" · 自由走线",
+    brief:"金色亮点为未走格。每格走一次，走遍后可编辑余下墙线。"};
+}
+function showDesignBoard(){
+  byId("verification").hidden=!completed;
+  byId("layer-panel").hidden=completed;
+  byId("maze-panel").hidden=true;
+  byId("try-custom").hidden=!completed;
+  byId("level-title").textContent=level.title;
+  byId("brief").textContent=level.brief;
+  buildCube();buildNet();
+}
+function finishDesign(savedLevel=null){
+  level=savedLevel??manualPuzzle(trail);
+  completed=true;
+  showDesignBoard();
+  status("已走遍全部 "+volume+" 格，剩余墙线已全部保留，可逐面修改。","good");
+}
+// The preview contains possible walls only. It must never block a design move.
+// Rebuild from the retained path so undo cannot close an edge used on another layer.
+function previewPlane(plane,path=trail){
+  const [v,h]=mapAxes[plane];
+  const used=new Set();
+  let opened=null;
+  for(let i=1;i<path.length;i++){
+    const a=path[i-1],b=path[i];
+    if(a[v]===b[v] && a[h]===b[h])continue;
+    const k=edgeKey([a[v],a[h]],[b[v],b[h]],longest);
+    if(i===path.length-1 && !used.has(k)) opened=[a[v],a[h],b[v],b[h]];
+    used.add(k);
+  }
+  const walls=[];
+  for(let r=0;r<dims[v];r++)for(let c=0;c<dims[h];c++){
+    if(r+1<dims[v] && !used.has(edgeKey([r,c],[r+1,c],longest))) walls.push([r,c,r+1,c]);
+    if(c+1<dims[h] && !used.has(edgeKey([r,c],[r,c+1],longest))) walls.push([r,c,r,c+1]);
+  }
+  return {walls,opened};
+}
+function drawDesignFaces(){
+  const grid=byId("live-faces");
+  if(!grid.children.length){
+    cubeSides.forEach((side,i)=>{
+      const button=node("button");
+      button.type="button";
+      button.append(node("span"),node("canvas"));
+      button.addEventListener("click",event=>{
+        if(!completed)selectFace(i,true);
+        else if(event.target===button.lastChild)editWall(button.lastChild,i,event);
+        else enlargeFace(i);
+      });
+      grid.append(button);
+    });
+  }
+  const planes=new Map();
+  let total=0,cleared=0;
+  level.faces.forEach((face,i)=>{
+    if(!completed && !planes.has(face.plane)) planes.set(face.plane,previewPlane(face.plane));
+    const preview=completed ? {walls:face.walls} : planes.get(face.plane);
+    const button=grid.children[i];
+    total+=preview.walls.length;
+    if(preview.opened)cleared++;
+    button.classList.toggle("changed",Boolean(preview.opened));
+    button.firstChild.textContent=face.name+" · "+preview.walls.length+" 段"+(completed?" ↗":"");
+    button.title=completed?"点面名放大，点墙线修改":"对准此面";
+    if(completed)renderWallEditor(button.lastChild,i);else drawMap(button.lastChild,i,preview);
+  });
+  grid.classList.toggle("editing",completed);
+  byId("live-help").textContent=completed?"点实线移除，点橙色虚线恢复。点面名放大编辑。":"浅色粗线为墙，绿色为已走路线，金色标出刚打通的位置。点击任一面调整主视角。";
+  const matches=completed?matchingFaces():"";
+  byId("wall-match").textContent=completed?(matches?"重复布局（含旋转、镜像）　"+matches:"六面均不同"):"";
+  if(byId("wall-dialog").open)renderWallEditor(byId("wall-canvas"),enlargedFace);
+  byId("live-info").textContent=completed ? "可编辑 · 六面共 "+total+" 段墙，修改后可试答。"
+    : "可用墙线 "+total+" 段 · "+(trail.length===1?"移动后自动开路":cleared?"上一步打通 "+cleared+" 段":"上一步经过已有通道");
+}
+function refreshDesign(){
+  byId("undo-design").disabled=trail.length<=1;
+  drawDesignFaces();
+  if(completed)return;
+  const grid=byId("layer-grid");
+  if(grid.children.length!==dims.x){
+    grid.replaceChildren();
+    for(let i=0;i<dims.x;i++){
+      const section=node("div","slice");
+      section.append(node("b"),node("canvas"));grid.append(section);
+    }
+  }
+  const current=trail.at(-1),cell=24;
+  for(let x=0;x<dims.x;x++){
+    const section=grid.children[x],canvas=section.lastChild;
+    canvas.width=dims.y*cell;canvas.height=dims.z*cell;
+    const ctx=canvas.getContext("2d");
+    section.classList.toggle("active",current.x===x);
+    let left=0;
+    for(let y=0;y<dims.y;y++)for(let z=0;z<dims.z;z++){
+      const used=visits.has(point({x,y,z}));
+      if(!used)left++;
+      const u=y*cell,v=(dims.z-1-z)*cell;
+      ctx.fillStyle=used?"#186857":"#ffcd56";
+      ctx.fillRect(u+1,v+1,cell-2,cell-2);
+      if(current.x===x&&current.y===y&&current.z===z){
+        ctx.beginPath();ctx.arc(u+12,v+12,7,0,Math.PI*2);
+        ctx.lineWidth=3;ctx.strokeStyle="white";ctx.stroke();
+      }
+    }
+    section.firstChild.textContent="第 "+(x+1)+" 层 · "+(left?"剩 "+left+" 格":"已满");
+  }
+}
+function setGuide(value){
+  guideEnabled=value;
+  byId("guide").setAttribute("aria-pressed",String(value));
+  byId("guide").textContent=value?"引路 · 开":"引路 · 关";
+}
+function modeUI(on){
+  invalidateCheck();
+  designing=on;
+  byId("design-mode").setAttribute("aria-pressed",String(on));
+  byId("solve-mode").setAttribute("aria-pressed",String(!on));
+  byId("code-form").classList.toggle("drawing",on);
+  for(const id of ["undo-design","design-panels","layer-panel","editor-note"])byId(id).hidden=!on;
+  for(const id of ["random-puzzle","replay","answer","maze-panel"])byId(id).hidden=on;
+  byId("try-custom").hidden=true;
+  byId("reset").textContent=on?"清空路线":"重开本题";
+  codeMessage("");
+}
+function snapshot(){
+  return {dims:{...dims},difficulty,level,points:trail.slice(),guide:guideEnabled,
+    completed,trapped,code:byId("current-code").textContent};
+}
+function resume(state){
+  trail=state.points.slice();visits=new Set(trail.map(point));
+  completed=state.completed;trapped=state.trapped;
+  status(completed?"已走遍全部格子。":trapped?"已无路可走。":"已恢复进度，还剩 "+(volume-visits.size)+" 格。");
+}
+function beginDesign(saved=null){
+  invalidateCheck();
+  if(saved)setDimensions(saved);
+  else setDimensions({dims:{x:+pickers.x.value,y:+pickers.y.value,z:+pickers.z.value},difficulty:difficultyPicker.value});
+  startLevel(blankDesign());
+  if(saved){
+    resume(saved);
+    if(completed)finishDesign(saved.level);
+  }
+  showDesignBoard();refresh();
+}
+function leaveDesign(test){
+  draft=snapshot();
+  const custom=level;
+  modeUI(false);
+  setGuide(savedGame.guide);
+  if(test){
+    startLevel(custom);
+    byId("current-code").textContent=custom.code;
+    codeMessage("自编题码可复制调取");
+  }else{
+    setDimensions(savedGame);startLevel(savedGame.level);resume(savedGame);
+    byId("current-code").textContent=savedGame.code;
+    refresh();
+  }
+}
+byId("design-mode").onclick=()=>{
+  if(designing)return;
+  savedGame=snapshot();
+  modeUI(true);setGuide(draft?.guide??true);
+  beginDesign(draft);
+};
+byId("solve-mode").onclick=()=>{if(designing)leaveDesign(completed)};
+byId("try-custom").onclick=()=>leaveDesign(true);
+function undoDesign(){
+  if(!designing||comparison||trail.length<=1)return;
+  invalidateCheck();
+  visits.delete(point(trail.pop()));
+  trapped=false;
+  if(completed){
+    completed=false;level=blankDesign();showDesignBoard();
+  }
+  status("已撤销一步，还剩 "+(volume-visits.size)+" 格。");refresh();
+}
+byId("undo-design").onclick=undoDesign;
+
 function startLevel(config) {
   level = config;
-  setWallCells(level.faces);
-  selected = mode === "overview" ? (placements[focusedSlot] ? focusedSlot : Math.max(0, placements.findIndex(Boolean))) : 0;
-  cubeLayer = 0;
+  selected = 0;
   hoveredAction = null;
   focusedAction = null;
   resetRun();
-  updateMode();
   byId("level-title").textContent = level.title;
   byId("brief").textContent = level.brief;
-  byId("atlas-description").textContent = "内外 12 面 · 每面 " + sizeLabel(boardSize);
+  byId("atlas-description").textContent = "6 面 · 长 " + dims.y + " × 宽 " + dims.z + " × 高 " + dims.x;
   byId("answer").open = false;
   updateAnswer();
   buildCube();
   buildNet();
-  updateFaceCropControls();
-  if (mode === "overview") paintCamera();
-  else resetCamera();
+  resetCamera();
   refresh();
 }
 
 function updateAnswer() {
-  if (level.route === null) {
-    byId("answer-text").textContent = puzzleType === "coverage" ? "点击「解答」检查当前贴法能否走遍每一格。"
-      : "点击「解答」可计算当前贴法的最短路线。";
-    byId("route").replaceChildren();
-    return;
-  }
-  const shortest = puzzleType === "goal" || level.route.length === boardSize ** 3 - 1;
-  byId("answer-text").textContent = level.route.length + (shortest ? " 步最短路线。" : " 步覆盖路线。")
-    + "手动跟走时，先点三维总览的「视角复位」。";
+  byId("answer-text").textContent = "一条不重复的路线，共 " + level.route.length + " 步。跟走前请先复位视角。";
   byId("route").replaceChildren(...groupRoute(level.route).map((group) => node("span", "", group)));
 }
 
 function markCompleted(verified, moved) {
   completed = true;
-  const result = puzzleType === "coverage" ? "已走遍 " + visits.size + " 格。" : "人物抵达 " + point(goalPosition()) + "。";
+  const result = "已走遍全部 " + visits.size + " 格，没有重走。";
   if (verified) {
     clearTimeout(timer);
     answerPlayback = "paused";
@@ -2440,9 +2358,15 @@ function markCompleted(verified, moved) {
 }
 
 function step(move, demonstration = false) {
-  if (mode !== "onsite" || faceCropDrag || completed || (answerPlayback && !demonstration)) return false;
+  if (trapped || completed || (answerPlayback && !demonstration)) return false;
   if (!direction[move]) return false;
-  const { axis, target, outside, blockers } = planMove(move);
+  const { axis, target, outside, blockers, repeated } = planMove(move);
+  if (repeated) {
+    impact = null;
+    status(point(target) + " 已走过，请换一个方向。", "error");
+    refresh();
+    return false;
+  }
   if (outside) {
     impact = null;
     status("已到 " + axis.toUpperCase() + " 轴边界。", "error");
@@ -2453,28 +2377,27 @@ function step(move, demonstration = false) {
     impact = blockers;
     const faces = [...blockers.keys()];
     const names = faces.map((index) => level.faces[index].name).join("、");
-    status(point(target) + " 被" + names + "的墙格挡住。本步驳回。", "error", faces[0]);
+    status(point(target) + " 被" + names + "的墙挡住。", "error", faces[0]);
     refresh();
     return false;
   }
   const moved = trail.length;
   const key = point(target);
-  const arrived = puzzleType === "coverage" ? visits.size + Number(!visits.has(key)) === boardSize ** 3 : reachedGoal(target);
+  const arrived = visits.size + 1 === volume;
   if (demonstration && arrived && moved !== level.route.length) return false;
   impact = null;
   trail.push(target);
-  visits.set(key, (visits.get(key) ?? 0) + 1);
+  visits.add(key);
   if (arrived) {
-    markCompleted(demonstration, moved);
+    if (designing) finishDesign();
+    else markCompleted(demonstration, moved);
   } else if (demonstration) {
     answerProgress();
   } else {
-    const planes = [...new Set(level.faces.map((face) => face.plane))];
-    const moving = planes.filter((plane) => mapAxes[plane].includes(axis));
-    const fixed = planes.filter((plane) => !mapAxes[plane].includes(axis));
-    const movedText = moving.join(" / ") + " 移动";
-    const fixedText = fixed.length ? " · " + fixed.join(" / ") + " 保持原位" : "";
-    status(movedText + fixedText);
+    const options = Object.keys(direction).filter((key) => planMove(key).legal);
+    trapped = !options.length;
+    if (trapped) status("已无路可走，还剩 " + (volume - visits.size) + (designing ? " 格。请撤销一步。" : " 格。请重开本题。"), "error");
+    else status("还有 " + (volume - visits.size) + " 格，当前有 " + options.length + " 个方向可走。");
   }
   refresh();
   return true;
@@ -2500,7 +2423,7 @@ function advanceAnswer() {
   } else if (!completed) {
     if (trail.length - 1 === level.route.length) {
       stopPlayback();
-      status(puzzleType === "coverage" ? "答案验证失败。还有格子未到达。" : "答案验证失败。路线未抵达终点。", "error");
+      status("答案验证失败。还有格子未到达。", "error");
       refresh();
     } else if (answerPlayback === "playing") {
       scheduleAnswerStep();
@@ -2509,16 +2432,6 @@ function advanceAnswer() {
 }
 
 function replay() {
-  const coverage = puzzleType === "coverage";
-  const problem = coverage ? "" : endpointProblem(level.faces);
-  level.route = coverage ? solveCoverage(level.faces) : problem ? null : solveMaze(level.faces);
-  updateAnswer();
-  if (level.route === null) {
-    status(problem || (coverage ? "当前贴法有格子无法到达，可以继续调整裁切。"
-      : "当前贴法无解，可以继续调整裁切。"), "error");
-    refresh();
-    return;
-  }
   resetRun();
   answerPlayback = "playing";
   byId("answer").open = true;
@@ -2528,14 +2441,12 @@ function replay() {
 }
 
 function rewindStep() {
-  if (trail.length <= 1 || faceCropDrag || answerPlayback === "playing") return;
+  if (trail.length <= 1 || answerPlayback !== "paused") return;
   const key = point(trail.pop());
-  if (visits.get(key) === 1) visits.delete(key);
-  else visits.set(key, visits.get(key) - 1);
+  visits.delete(key);
   completed = false;
   impact = null;
-  if (answerPlayback === "paused") answerProgress();
-  else status("已退一步 · " + point(trail.at(-1)) + "。");
+  answerProgress();
   refresh();
 }
 
@@ -2560,70 +2471,35 @@ padButtons.forEach((button) => {
   });
 });
 window.addEventListener("keydown", (event) => {
-  if (mode !== "onsite" || event.altKey || event.ctrlKey || event.metaKey || event.target.matches?.("select, input, textarea")) return;
+  if(comparison){if(event.key==="Escape")closeOther();return}
+  if(byId('wall-dialog').open)return;
+  if(designing && event.ctrlKey && event.key.toLowerCase()==="z"){event.preventDefault();undoDesign();return}
+  if (event.altKey || event.ctrlKey || event.metaKey || event.target.matches?.("select, input, textarea")) return;
   const action = keyActions[event.key.toLowerCase()];
   if (action) {
     event.preventDefault();
     if (!event.repeat) step(cameraMove(action));
   }
 });
-byId("undo").addEventListener("click", rewindStep);
+
 byId("reset").addEventListener("click", () => {
-  if (faceCropDrag) finishFaceCrop(false);
+  if(designing){beginDesign();return}
+  byId("answer").open = false;
   resetRun();
   refresh();
 });
-byId("edit-placement").addEventListener("click", openOnsiteSetup);
-byId("toggle-setup-overview").addEventListener("click", toggleSetupOverview);
-byId("start-from-overview").addEventListener("click", () => {
-  if (faceCropDrag) finishFaceCrop(false);
-  startOnsite();
-});
-byId("remove-card").addEventListener("click", () => {
-  stopSetupDemo();
-  placements[focusedSlot] = null;
-  pendingCard = null;
-  refreshPlacement("已取下" + cubeSides[focusedSlot].name + "面的图。");
-});
-byId("start-onsite").addEventListener("click", () => {
-  stopSetupDemo();
-  startOnsite();
-});
-byId("load-crop-example").addEventListener("click", () => {
-  stopSetupDemo();
-  cubeSides.forEach((_, slot) => {
-    const card = mazeCards[slot];
-    placements[slot] = { id: card.id, ...card.example };
-  });
-  focusedSlot = 0;
-  pendingCard = null;
-  refreshPlacement("例题六面已贴齐。可查看各面的裁切框，或点「开始作答」。");
-});
-byId("auto-demo").addEventListener("click", () => {
-  if (setupDemo) {
-    stopSetupDemo();
-    refreshPlacement("自动演示已停在当前布置。可以继续手动选图。");
-  } else {
-    runSetupDemo();
-  }
-});
-byId("show-remainder").addEventListener("click", () => {
-  showRemainder = !showRemainder;
-  byId("show-remainder").setAttribute("aria-pressed", String(showRemainder));
-  drawOverview();
-});
 byId("inspect-hit").addEventListener("click", () => { if (hitIndex >= 0) selectFace(hitIndex, true); });
 byId("replay").addEventListener("click", () => {
-  if (faceCropDrag) finishFaceCrop(false);
   if (!answerPlayback) {
     replay();
     return;
   }
-  stopPlayback();
-  status("解答已停在第 " + (trail.length - 1) + " 步。");
+  byId("answer").open = false;
+  resetRun();
   refresh();
 });
 byId("answer-pause").addEventListener("click", () => {
+  if (completed) return;
   if (answerPlayback === "playing") {
     clearTimeout(timer);
     answerPlayback = "paused";
@@ -2640,14 +2516,18 @@ byId("answer-prev").addEventListener("click", rewindStep);
 byId("answer-next").addEventListener("click", () => {
   if (answerPlayback === "paused" && !completed) advanceAnswer();
 });
-const sizePicker = byId("board-size");
-for (let size = baseBoardSize; size <= maxBoardSize; size++) {
-  const option = node("option", "", sizeLabel(size));
-  option.value = String(size);
-  sizePicker.append(option);
+const pickers = { y: byId("length"), z: byId("width"), x: byId("height") };
+for (const [axis, picker] of Object.entries(pickers)) {
+  for (let n = minSide; n <= maxBoardSize; n++) picker.append(node("option", "", String(n)));
+  picker.value = String(dims[axis]);
+  picker.addEventListener("change", () => {
+    if (designing) {
+      if (trail.length>1 && !confirm("更改尺寸会清空当前路线。继续吗？")) picker.value=String(dims[axis]);
+      else beginDesign();
+    } else loadPuzzle();
+    picker.blur();
+  });
 }
-sizePicker.value = String(boardSize);
-sizePicker.addEventListener("change", () => changeBoardSize(Number(sizePicker.value)));
 const difficultyPicker = byId("maze-difficulty");
 for (const [value, { label }] of Object.entries(difficulties)) {
   const option = node("option", "", label);
@@ -2655,8 +2535,75 @@ for (const [value, { label }] of Object.entries(difficulties)) {
   difficultyPicker.append(option);
 }
 difficultyPicker.value = difficulty;
-difficultyPicker.addEventListener("change", () => changeDifficulty(difficultyPicker.value));
-openOnsiteSetup();
+difficultyPicker.addEventListener("change", () => {
+  if(designing){
+    difficulty=difficultyPicker.value;
+    if(completed){saveWalls(level);refresh()}
+  }else loadPuzzle();
+  difficultyPicker.blur();
+});
+byId("random-puzzle").addEventListener("click", () => loadPuzzle(true));
+byId("guide").addEventListener("click", () => {
+  setGuide(!guideEnabled);
+  updatePad();
+  drawOverview();
+});
+byId("copy-code").addEventListener("click", async () => {
+  const el = byId("current-code");
+  try {
+    await navigator.clipboard.writeText(el.textContent);
+    codeMessage("已复制");
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    codeMessage("已选中，请按 Ctrl+C 复制");
+  }
+});
+byId("code-form").addEventListener("submit", event => {
+  event.preventDefault();
+  if(designing)return;
+  const custom=decodeCustom(byId("puzzle-code").value);
+  if(custom){
+    setDimensions(custom);
+    startLevel(custom.mask===null?authorPuzzle(custom.points):manualPuzzle(custom.points,custom.mask));
+    if(custom.mask!==null && !draft){
+      draft={...custom,level,completed:true,trapped:false,guide:true};
+    }
+    byId("current-code").textContent=level.code;
+    byId("puzzle-code").value="";
+    byId("puzzle-code").blur();
+    codeMessage("已调出自编题");
+    return;
+  }
+  const code = parseCode(byId("puzzle-code").value);
+  if (!code) {
+    codeMessage("请核对 16 位题号或完整的自编题码",true);
+    return;
+  }
+  if (Math.min(code.x,code.y,code.z) < minSide) {
+    codeMessage("此题号包含小于 3 的边长，当前版本不支持。",true);
+    return;
+  }
+  const previous = { ...dims, difficulty };
+  function setOptions(options) {
+    for (const [axis,picker] of Object.entries(pickers)) picker.value = String(options[axis]);
+    difficultyPicker.value = options.difficulty;
+  }
+  setOptions(code);
+  if (loadPuzzle(false,code.seed,code.version)) {
+    byId("puzzle-code").blur();
+  } else {
+    setOptions(previous);
+    for (const axis of Object.keys(dims)) dims[axis] = previous[axis];
+    difficulty = previous.difficulty;
+    longest = Math.max(dims.x,dims.y,dims.z);
+    volume = dims.x*dims.y*dims.z;
+    codeMessage("未能还原该题",true);
+  }
+});
+loadPuzzle();
   </script>
 </body>
 </html>
